@@ -490,6 +490,7 @@ Reordena las categorías de un tipo para la pantalla de administración.
   2. Rechaza listas vacías o con ids repetidos (`InvalidCategoryOrderError`).
   3. Verifica que cada categoría exista en la familia (`CategoryNotFoundError`) y que todas sean del mismo tipo (`InvalidCategoryOrderError`).
   4. Asigna `displayOrder` 0..n-1 a las recibidas; las demás del mismo tipo quedan después, conservando su orden relativo. Las de otro tipo no cambian.
+- **Persistencia**: guardar una categoría hace upsert de sus tags (no los borra y reinserta), de modo que reordenar funciona aunque algún tag ya tenga movimientos asociados.
 - **Errores posibles**: `InsufficientRoleError`, `CategoryNotFoundError`, `InvalidCategoryOrderError`.
 - **Integración HTTP**: `PUT /families/:familyId/categories/order` (204).
 
