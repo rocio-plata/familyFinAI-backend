@@ -11,6 +11,7 @@ import { CategoryAssignment } from "../../../../../../src/contexts/financial-tra
 import { CategoryName } from "../../../../../../src/contexts/financial-tracking/domain/value-objects/category-name.js";
 import { FinancialItemType } from "../../../../../../src/contexts/financial-tracking/domain/value-objects/financial-item-type.js";
 import { PaymentMethodName } from "../../../../../../src/contexts/financial-tracking/domain/value-objects/payment-method-name.js";
+import { TagName } from "../../../../../../src/contexts/financial-tracking/domain/value-objects/tag-name.js";
 import { Title } from "../../../../../../src/contexts/financial-tracking/domain/value-objects/title.js";
 import { TransactionDate } from "../../../../../../src/contexts/financial-tracking/domain/value-objects/transaction-date.js";
 import { DrizzleCategoryRepository } from "../../../../../../src/contexts/financial-tracking/infrastructure/persistence/drizzle-category.repository.js";
@@ -91,5 +92,49 @@ describe("Persistencia Drizzle de movimientos financieros (integración)", () =>
 
     await financialItemRepository.delete(item.id);
     assert.equal(await financialItemRepository.findById(item.id), null);
+  });
+
+  test("guarda de nuevo una categoría cuyo tag ya tiene movimientos", { skip }, async () => {
+    const familyId = FamilyId.generate();
+    const category = Category.create(
+      familyId,
+      FinancialItemType.Expense,
+      CategoryName.of("Reorden integración"),
+    );
+    category.addTag(TagName.of("Con movimientos"));
+    const tag = category.tags[0];
+    assert.ok(tag);
+    const paymentMethod = PaymentMethod.create(
+      familyId,
+      PaymentMethodName.of("Débito reorden integración"),
+    );
+    createdCategoryIds.push(category.id.toString());
+    createdPaymentMethodIds.push(paymentMethod.id.toString());
+    await categoryRepository.save(category);
+    await paymentMethodRepository.save(paymentMethod);
+
+    const item = FinancialItem.create(
+      {
+        familyId,
+        recordedBy: UserId.generate(),
+        paymentMethodId: paymentMethod.id,
+        amount: Money.ofMinor(1000, Currency.of("CLP")),
+        category: CategoryAssignment.of(category.id, tag.id),
+        title: Title.of("Compra con tag"),
+        occurredOn: TransactionDate.of(new Date("2026-01-15T12:00:00.000Z")),
+      },
+      FinancialItemType.Expense,
+    );
+    await financialItemRepository.save(item);
+
+    category.changeDisplayOrder(5);
+    await categoryRepository.save(category);
+
+    const saved = await categoryRepository.findById(category.id);
+    assert.equal(saved?.displayOrder, 5);
+    assert.equal(saved?.tags.length, 1);
+    assert.equal(saved?.tags[0]?.id.toString(), tag.id.toString());
+
+    await financialItemRepository.delete(item.id);
   });
 });

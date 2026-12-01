@@ -1,6 +1,6 @@
 // src/contexts/financial-tracking/infrastructure/persistence/drizzle-category.repository.ts
 
-import { eq } from "drizzle-orm";
+import { and, eq, inArray, notInArray, sql } from "drizzle-orm";
 import { db } from "../../../../platform/db/connection.js";
 import type { FamilyId } from "../../../family-access/domain/value-objects/family-id.js";
 import { Category } from "../../domain/entities/category.js";
@@ -39,18 +39,41 @@ class DrizzleCategoryRepository implements CategoryRepository {
           },
         });
 
-      await tx.delete(tags).where(eq(tags.categoryId, category.id.toString()));
-      if (category.tags.length > 0) {
-        await tx.insert(tags).values(
+      // Los tags se upsertan: borrarlos fallaría si ya tienen movimientos asociados.
+      const categoryId = category.id.toString();
+      if (category.tags.length === 0) {
+        await tx.delete(tags).where(eq(tags.categoryId, categoryId));
+        return;
+      }
+
+      await tx.delete(tags).where(
+        and(
+          eq(tags.categoryId, categoryId),
+          notInArray(
+            tags.id,
+            category.tags.map((tag) => tag.id.toString()),
+          ),
+        ),
+      );
+      await tx
+        .insert(tags)
+        .values(
           category.tags.map((tag) => ({
             id: tag.id.toString(),
-            categoryId: category.id.toString(),
+            categoryId,
             name: tag.name.toString(),
             displayOrder: tag.displayOrder,
             status: tag.status,
           })),
-        );
-      }
+        )
+        .onConflictDoUpdate({
+          target: tags.id,
+          set: {
+            name: sql`excluded.name`,
+            displayOrder: sql`excluded.display_order`,
+            status: sql`excluded.status`,
+          },
+        });
     });
   }
 
@@ -69,7 +92,16 @@ class DrizzleCategoryRepository implements CategoryRepository {
       .select()
       .from(categories)
       .where(eq(categories.familyId, familyId.toString()));
-    const tagRows = await db.select().from(tags);
+    if (categoryRows.length === 0) return [];
+    const tagRows = await db
+      .select()
+      .from(tags)
+      .where(
+        inArray(
+          tags.categoryId,
+          categoryRows.map((row) => row.id),
+        ),
+      );
 
     return categoryRows.map((categoryRow) =>
       this.toDomain(
