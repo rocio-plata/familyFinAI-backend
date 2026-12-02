@@ -309,6 +309,83 @@ creó la invitación.
 
 ---
 
+#### Notificaciones (`GET /me/notifications`, `GET /me/notifications/unread-count`, `POST /me/notifications/:id/read`, `POST /me/notifications/read-all`)
+
+Notificaciones de invitaciones para el usuario autenticado. Hay tres tipos; la app debe tolerar
+tipos desconocidos que se agreguen después:
+
+| `type` | Para quién | Origen |
+| --- | --- | --- |
+| `INVITATION_RECEIVED` | Persona invitada | Se **deriva** de las invitaciones dirigidas a su correo (aparece aunque la cuenta se haya creado después de enviarse). Su `id` es el `id` de la invitación. |
+| `INVITATION_ACCEPTED` / `INVITATION_DECLINED` | **Solo quien creó la invitación** (no los demás Propietarios) | Se guarda al aceptar o rechazar. Si quien invitó ya no es miembro de la familia, no se crea. |
+
+Las rutas `GET /me/invitations`, `POST /invitations/:id/accept` y `POST /invitations/:id/decline`
+no cambian. Las notificaciones **nunca incluyen correos**, solo el nombre visible (`actor.displayName`,
+`null` si no hay perfil).
+
+**Lectura**: una `INVITATION_RECEIVED` cuenta como no leída (`isRead: false`) mientras la invitación
+esté `PENDING` y vigente; al aceptarse, rechazarse, revocarse o vencer pasa a `isRead: true`. Verla o
+marcarla como leída no cambia nada. Las respuestas se leen con `read` / `read-all`. El estado
+pertenece a la cuenta, no al dispositivo.
+
+**Retención y paginación**: se conservan 90 días (las invitaciones pendientes vigentes se muestran
+siempre). Tamaño de página por defecto 20, máximo 50.
+
+##### `GET /me/notifications?limit=20&offset=0`
+Ordenadas de la más reciente a la más antigua. `limit` (1–50) y `offset` (≥ 0) siguen la coerción
+predeterminada de Fastify; fuera de rango responde `400 HTTP.INVALID_REQUEST_BODY`.
+- **Autenticación**: Bearer Token.
+- **Respuesta `200 OK`**:
+  ```json
+  {
+    "items": [
+      {
+        "id": "e5e6e7e8-9999-4000-8111-abcdefabcdef",
+        "type": "INVITATION_RECEIVED",
+        "createdAt": "2026-12-01T14:30:00.000Z",
+        "isRead": false,
+        "family": { "id": "b1b2b3b4-1111-4222-8333-a1b2c3d4e5f6", "name": "Familia Gómez" },
+        "actor": { "displayName": "Rocío" },
+        "invitation": {
+          "id": "e5e6e7e8-9999-4000-8111-abcdefabcdef",
+          "role": "MEMBER",
+          "status": "PENDING",
+          "expiresAt": "2026-12-08T14:30:00.000Z"
+        }
+      },
+      {
+        "id": "0a1b2c3d-1111-4222-8333-a1b2c3d4e5f6",
+        "type": "INVITATION_ACCEPTED",
+        "createdAt": "2026-11-30T09:00:00.000Z",
+        "isRead": false,
+        "family": { "id": "b1b2b3b4-1111-4222-8333-a1b2c3d4e5f6", "name": "Familia Gómez" },
+        "actor": { "displayName": "Persona" }
+      }
+    ],
+    "total": 2,
+    "limit": 20,
+    "offset": 0
+  }
+  ```
+  `invitation` solo viene en `INVITATION_RECEIVED`; `invitation.status` es `PENDING`, `ACCEPTED`,
+  `DECLINED`, `REVOKED` o `EXPIRED`, para no ofrecer acciones sobre una invitación ya resuelta.
+
+##### `GET /me/notifications/unread-count`
+- **Respuesta `200 OK`**: `{ "count": 3 }` (invitaciones pendientes vigentes + respuestas sin leer).
+
+##### `POST /me/notifications/:notificationId/read`
+Idempotente. Sobre una `INVITATION_RECEIVED` propia responde `204` sin cambiar nada.
+- **Respuesta `204 No Content`**
+- **Errores posibles**:
+  - `400`: `FAMILY_ACCESS.INVALID_NOTIFICATION_ID` si el id no es un UUID.
+  - `404`: `FAMILY_ACCESS.NOTIFICATION_NOT_FOUND` si no existe **o es de otra persona**.
+
+##### `POST /me/notifications/read-all`
+Idempotente; solo afecta a las del usuario autenticado y no toca las `INVITATION_RECEIVED` pendientes.
+- **Respuesta `204 No Content`**
+
+---
+
 #### `PUT /me/families/order`
 Actualiza el orden de visualización de las familias del usuario. La lista provista debe contener exactamente los mismos IDs de todas las familias a las que pertenece el usuario.
 - **Autenticación**: Bearer Token.
@@ -1515,6 +1592,8 @@ Los siguientes aparecen en las descripciones de endpoints y deben permanecer sin
 | `AI_ASSISTANCE.PROVIDER_UNAVAILABLE` | 400 | El proveedor de IA no está disponible | "El asistente no está disponible. Inténtalo más tarde." |
 | `AI_ASSISTANCE.INVALID_CONFIDENCE_SCORE` / `INVALID_MERCHANT_NAME` / `INVALID_RECEIPT_IMAGE_REF` | 400 | Valor inválido en una sugerencia generada | "No se pudo procesar la sugerencia." |
 | `FAMILY_ACCESS.FAMILY_NOT_FOUND` | 404 | La familia no existe | "Esta familia ya no existe." |
+| `FAMILY_ACCESS.NOTIFICATION_NOT_FOUND` | 404 | Notificación inexistente o de otra persona | "Esta notificación ya no está disponible." |
+| `FAMILY_ACCESS.INVALID_NOTIFICATION_ID` | 400 | Identificador de notificación que no es UUID | "Notificación no válida." |
 | `FAMILY_ACCESS.INVITATION_NOT_ACCEPTED` | 400 | La operación requiere una invitación aceptada | "La invitación aún no fue aceptada." |
 | `FINANCIAL_TRACKING.TAG_NOT_FOUND` | 404 | Tag inexistente | "El tag ya no existe." |
 | `FINANCIAL_TRACKING.TAG_NOT_ACTIVE` | 400 | Tag deprecado usado en un registro nuevo | "Este tag está archivado." |

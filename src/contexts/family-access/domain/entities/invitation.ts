@@ -8,6 +8,7 @@ import { InvitationNotAcceptedError } from "../errors/invitation-not-accepted.er
 import { InvitationNotForUserError } from "../errors/invitation-not-for-user.error.js";
 import { InvitationNotPendingError } from "../errors/invitation-not-pending.error.js";
 import { InvitationAccepted } from "../events/invitation-accepted.event.js";
+import { InvitationDeclined } from "../events/invitation-declined.event.js";
 import { MemberInvited } from "../events/member-invited.event.js";
 import { FamilyId } from "../value-objects/family-id.js";
 import { InvitationId } from "../value-objects/invitation-id.js";
@@ -24,7 +25,11 @@ interface ReconstituteInvitationProps {
   expiresAt: Date;
   invitedUserId: string | null;
   invitedBy: string;
+  // invitaciones anteriores a la columna created_at: se deriva del vencimiento (7 días)
+  createdAt?: Date;
 }
+
+const INVITATION_VALIDITY_DAYS = 7;
 
 class Invitation {
   private domainEvents: DomainEvent[] = [];
@@ -38,6 +43,7 @@ class Invitation {
     private readonly _expiresAt: Date,
     private _invitedUserId: UserId | null, // se completa recién al aceptar
     private readonly _invitedBy: UserId,
+    private readonly _createdAt: Date,
   ) {}
 
   get id(): InvitationId {
@@ -67,21 +73,27 @@ class Invitation {
     return this._invitedBy;
   }
 
+  get createdAt(): Date {
+    return this._createdAt;
+  }
+
   static create(
     familyId: FamilyId,
     email: EmailAddress,
     role: Role,
     invitedBy: UserId = UserId.generate(),
   ): Invitation {
+    const createdAt = new Date();
     const invitation = new Invitation(
       InvitationId.generate(),
       familyId,
       email,
       role,
       InvitationStatus.Pending,
-      addDays(new Date(), 7),
+      addDays(createdAt, INVITATION_VALIDITY_DAYS),
       null,
       invitedBy,
+      createdAt,
     );
     invitation.domainEvents.push(new MemberInvited(familyId, email)); // cuando esté integrado con eventos de dominio, se puede agregar un evento de "MemberInvited" aquí
     return invitation;
@@ -97,6 +109,7 @@ class Invitation {
       props.expiresAt,
       props.invitedUserId ? UserId.of(props.invitedUserId) : null,
       UserId.of(props.invitedBy),
+      props.createdAt ?? addDays(props.expiresAt, -INVITATION_VALIDITY_DAYS),
     );
   }
 
@@ -118,7 +131,7 @@ class Invitation {
     this._status = InvitationStatus.Revoked;
   }
 
-  decline(email: EmailAddress): void {
+  decline(email: EmailAddress, declinedBy: UserId): void {
     if (!this._invitedEmail.equals(email)) {
       throw new InvitationNotForUserError(this._id);
     }
@@ -127,6 +140,7 @@ class Invitation {
     }
     if (this._expiresAt < new Date()) throw new InvitationExpiredError(this._id);
     this._status = InvitationStatus.Declined;
+    this.domainEvents.push(new InvitationDeclined(this._id, this._familyId, declinedBy));
   }
 
   pullDomainEvents(): DomainEvent[] {

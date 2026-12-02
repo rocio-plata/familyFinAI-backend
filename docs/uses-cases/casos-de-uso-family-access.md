@@ -20,6 +20,8 @@ declinar una invitación con `POST /invitations/:invitationId/decline`, que camb
 `DECLINED` y valida el email del usuario autenticado. `GET /families/:familyId/invitations` queda
 reservado a `OWNER` y permite filtrar entre `PENDING` y `ALL`.
 
+Las notificaciones de invitaciones (sección 13) se consultan con `GET /me/notifications`.
+
 ---
 
 ## 1. CreateFamily
@@ -180,6 +182,7 @@ Lista todos los miembros de una familia, para pantallas de administración dentr
 
 - **Actor**: usuario autenticado invitado.
 - **Flujo principal**: se busca la invitación, se resuelve el email del usuario autenticado vía `UserDirectoryPort` y la invitación pasa a `DECLINED`.
+- **Eventos**: publica `InvitationDeclined` (`family-access.invitation-declined`).
 - **Errores**: `InvitationNotFoundError`, `InvitationNotForUserError` (el email no coincide, 403), `InvitationNotPendingError`.
 
 ## 11. ReorderMyFamilies
@@ -202,6 +205,27 @@ Lista todos los miembros de una familia, para pantallas de administración dentr
 
 ---
 
+## 13. Notificaciones de invitaciones
+
+> Estado de implementación: implementado (BG-01 a BG-07 de la app, spec 012). Rutas en
+> `notification.routes.ts`; contrato en `docs/api-contract.md` §3.3.
+
+- **Actor**: usuario autenticado.
+- **Modelo**: `INVITATION_RECEIVED` no se persiste, se deriva de las invitaciones del correo del
+  usuario (funciona aunque la cuenta se creara después). `INVITATION_ACCEPTED` /
+  `INVITATION_DECLINED` son la entidad `Notification` (tabla `notifications`), con `readAt`.
+- **Generación**: `CreateInvitationResponseNotificationHandler` se suscribe a `InvitationAccepted` e
+  `InvitationDeclined` y crea la notificación **solo para `invitation.invitedBy`**; si esa persona ya
+  no es miembro de la familia no crea nada (decisión del backend, RF-04).
+- **Retención y página**: 90 días, 20 por defecto, máximo 50 (`notification-policy.ts`).
+
+| Caso de uso / query | Ruta | Comportamiento |
+|---|---|---|
+| `GetMyNotificationsQuery` | `GET /me/notifications` | Mezcla ambos orígenes, orden descendente, `limit`/`offset`; sin correos |
+| `GetUnreadNotificationsCountQuery` | `GET /me/notifications/unread-count` | Pendientes vigentes + respuestas sin leer |
+| `MarkNotificationReadUseCase` | `POST /me/notifications/:id/read` | Idempotente; ajena o inexistente → `NotificationNotFoundError` (404); una `INVITATION_RECEIVED` propia no cambia |
+| `MarkAllNotificationsReadUseCase` | `POST /me/notifications/read-all` | Idempotente; no afecta invitaciones pendientes |
+
 ## Resumen de errores del contexto usados en estos casos de uso
 
 | Error | Casos de uso donde aparece |
@@ -219,6 +243,8 @@ Lista todos los miembros de una familia, para pantallas de administración dentr
 | `UnsupportedCurrencyError` | ChangeDefaultCurrency |
 | `InvitationNotForUserError` | AcceptInvitation, DeclineInvitation |
 | `InvalidFamilyOrderError` | ReorderMyFamilies |
+| `NotificationNotFoundError` | MarkNotificationRead (`FAMILY_ACCESS.NOTIFICATION_NOT_FOUND`, 404) |
+| `InvalidNotificationIdError` | MarkNotificationRead (`FAMILY_ACCESS.INVALID_NOTIFICATION_ID`, 400) |
 | `CurrencyLockedError` | ChangeDefaultCurrency (`FAMILY.CURRENCY_LOCKED`, 409) |
 
 ## Pendientes antes de implementar

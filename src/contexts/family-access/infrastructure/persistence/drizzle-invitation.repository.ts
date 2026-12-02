@@ -27,6 +27,7 @@ class DrizzleInvitationRepository implements InvitationRepository {
         expiresAt: invitation.expiresAt,
         invitedUserId: this.getInvitedUserId(invitation),
         invitedBy: invitation.invitedBy.toString(),
+        createdAt: invitation.createdAt,
       })
       .onConflictDoUpdate({
         target: invitations.id,
@@ -76,6 +77,7 @@ class DrizzleInvitationRepository implements InvitationRepository {
       expiresAt: row.expiresAt,
       invitedUserId: row.invitedUserId,
       invitedBy: row.invitedBy,
+      createdAt: row.createdAt,
     });
   }
 

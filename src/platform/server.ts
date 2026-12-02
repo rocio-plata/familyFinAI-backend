@@ -14,8 +14,10 @@ import { FamilyFinancialActivityAdapter } from "../contexts/family-access/infras
 import { IdentityUserDirectoryAdapter } from "../contexts/family-access/infrastructure/adapters/identity-user-directory.adapter.js";
 import { DrizzleFamilyRepository } from "../contexts/family-access/infrastructure/persistence/drizzle-family.repository.js";
 import { DrizzleInvitationRepository } from "../contexts/family-access/infrastructure/persistence/drizzle-invitation.repository.js";
+import { DrizzleNotificationRepository } from "../contexts/family-access/infrastructure/persistence/drizzle-notification.repository.js";
 import { InMemoryFamilyRepository } from "../contexts/family-access/infrastructure/persistence/in-memory-family.repository.js";
 import { InMemoryInvitationRepository } from "../contexts/family-access/infrastructure/persistence/in-memory-invitation.repository.js";
+import { InMemoryNotificationRepository } from "../contexts/family-access/infrastructure/persistence/in-memory-notification.repository.js";
 import { GetCategoriesQuery } from "../contexts/financial-tracking/application/queries/get-categories.query.js";
 import { GetFinancialItemsQuery } from "../contexts/financial-tracking/application/queries/get-financial-items.query.js";
 import { GetPaymentMethodsQuery } from "../contexts/financial-tracking/application/queries/get-payment-methods.query.js";
@@ -70,6 +72,9 @@ const familyRepository = usePostgres
 const invitationRepository = usePostgres
   ? new DrizzleInvitationRepository()
   : new InMemoryInvitationRepository();
+const notificationRepository = usePostgres
+  ? new DrizzleNotificationRepository()
+  : new InMemoryNotificationRepository();
 const categoryRepository = usePostgres
   ? new DrizzleCategoryRepository()
   : new InMemoryCategoryRepository();
@@ -114,6 +119,7 @@ const app = buildApp({
   familyAccess: {
     familyRepository,
     invitationRepository,
+    notificationRepository,
     userDirectory: new IdentityUserDirectoryAdapter(getUserIdByEmailQuery, userRepository),
     eventBus,
     unitOfWork,

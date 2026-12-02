@@ -52,4 +52,25 @@ export const invitations = pgTable("invitations", {
   expiresAt: timestamp("expires_at").notNull(),
   invitedUserId: uuid("invited_user_id"),
   invitedBy: uuid("invited_by").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+// notificaciones persistidas de respuesta a invitaciones (INVITATION_ACCEPTED / DECLINED).
+// INVITATION_RECEIVED no se guarda: se deriva de las invitaciones del correo del usuario.
+export const notificationTypeEnum = pgEnum("notification_type", [
+  "INVITATION_ACCEPTED",
+  "INVITATION_DECLINED",
+]);
+
+export const notifications = pgTable("notifications", {
+  id: uuid("id").primaryKey(),
+  recipientUserId: uuid("recipient_user_id").notNull(),
+  type: notificationTypeEnum("type").notNull(),
+  familyId: uuid("family_id")
+    .notNull()
+    .references(() => families.id, { onDelete: "cascade" }),
+  invitationId: uuid("invitation_id").notNull(),
+  actorUserId: uuid("actor_user_id").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  readAt: timestamp("read_at"),
 });
