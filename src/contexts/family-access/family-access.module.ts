@@ -9,25 +9,35 @@ import { ChangeMemberRoleUseCase } from "./application/commands/change-member-ro
 import { CreateFamilyUseCase } from "./application/commands/create-family.usecase.js";
 import { DeclineInvitationUseCase } from "./application/commands/decline-invitation.usecase.js";
 import { InviteMemberUseCase } from "./application/commands/invite-member.usecase.js";
+import { MarkAllNotificationsReadUseCase } from "./application/commands/mark-all-notifications-read.usecase.js";
+import { MarkNotificationReadUseCase } from "./application/commands/mark-notification-read.usecase.js";
 import { RemoveMemberUseCase } from "./application/commands/remove-member.usecase.js";
 import { ReorderMyFamiliesUseCase } from "./application/commands/reorder-my-families.usecase.js";
 import { RevokeInvitationUseCase } from "./application/commands/revoke-invitation.usecase.js";
+import { CreateInvitationResponseNotificationHandler } from "./application/event-handlers/create-invitation-response-notification.handler.js";
 import { GetFamiliesForUserQuery } from "./application/queries/get-families-for-user.query.js";
 import { GetFamilyDefaultCurrencyQuery } from "./application/queries/get-family-default-currency.query.js";
 import { GetFamilyInvitationsQuery } from "./application/queries/get-family-invitations.query.js";
 import { GetFamilyMembersQuery } from "./application/queries/get-family-members.query.js";
 import { GetFamilyMembershipQuery } from "./application/queries/get-family-membership.query.js";
 import { GetFamilySettingsQuery } from "./application/queries/get-family-settings.query.js";
+import { GetMyNotificationsQuery } from "./application/queries/get-my-notifications.query.js";
 import { GetMyPendingInvitationsQuery } from "./application/queries/get-my-pending-invitations.query.js";
+import { GetUnreadNotificationsCountQuery } from "./application/queries/get-unread-notifications-count.query.js";
+import type { InvitationAccepted } from "./domain/events/invitation-accepted.event.js";
+import type { InvitationDeclined } from "./domain/events/invitation-declined.event.js";
 import type { FamilyFinancialActivityPort } from "./domain/ports/family-financial-activity.port.js";
 import type { UserDirectoryPort } from "./domain/ports/user-directory.port.js";
 import type { FamilyRepository } from "./domain/repositories/family.repository.js";
 import type { InvitationRepository } from "./domain/repositories/invitation.repository.js";
+import type { NotificationRepository } from "./domain/repositories/notification.repository.js";
 import { registerFamilyRoutes } from "./infrastructure/http/family.routes.js";
+import { registerNotificationRoutes } from "./infrastructure/http/notification.routes.js";
 
 interface FamilyAccessModuleDependencies {
   familyRepository: FamilyRepository;
   invitationRepository: InvitationRepository;
+  notificationRepository: NotificationRepository;
   userDirectory: UserDirectoryPort;
   eventBus: EventBus;
   unitOfWork?: UnitOfWork;
@@ -52,6 +62,10 @@ interface FamilyAccessModule {
     declineInvitation: DeclineInvitationUseCase;
     getMyPendingInvitations: GetMyPendingInvitationsQuery;
     getFamilyInvitations: GetFamilyInvitationsQuery;
+    getMyNotifications: GetMyNotificationsQuery;
+    getUnreadNotificationsCount: GetUnreadNotificationsCountQuery;
+    markNotificationRead: MarkNotificationReadUseCase;
+    markAllNotificationsRead: MarkAllNotificationsReadUseCase;
   };
   registerRoutes(app: FastifyInstance, authenticate: preHandlerHookHandler): void;
 }
@@ -85,7 +99,11 @@ function buildFamilyAccessModule(deps: FamilyAccessModuleDependencies): FamilyAc
     getFamilyMembership: new GetFamilyMembershipQuery(deps.familyRepository),
     getFamilyMembers: new GetFamilyMembersQuery(deps.familyRepository, deps.userDirectory),
     getFamilySettings: new GetFamilySettingsQuery(deps.familyRepository, deps.financialActivity),
-    declineInvitation: new DeclineInvitationUseCase(deps.invitationRepository, deps.userDirectory),
+    declineInvitation: new DeclineInvitationUseCase(
+      deps.invitationRepository,
+      deps.userDirectory,
+      deps.eventBus,
+    ),
     getMyPendingInvitations: new GetMyPendingInvitationsQuery(
       deps.familyRepository,
       deps.invitationRepository,
@@ -95,7 +113,38 @@ function buildFamilyAccessModule(deps: FamilyAccessModuleDependencies): FamilyAc
       deps.familyRepository,
       deps.invitationRepository,
     ),
+    getMyNotifications: new GetMyNotificationsQuery(
+      deps.familyRepository,
+      deps.invitationRepository,
+      deps.notificationRepository,
+      deps.userDirectory,
+    ),
+    getUnreadNotificationsCount: new GetUnreadNotificationsCountQuery(
+      deps.familyRepository,
+      deps.invitationRepository,
+      deps.notificationRepository,
+      deps.userDirectory,
+    ),
+    markNotificationRead: new MarkNotificationReadUseCase(
+      deps.notificationRepository,
+      deps.invitationRepository,
+      deps.userDirectory,
+    ),
+    markAllNotificationsRead: new MarkAllNotificationsReadUseCase(deps.notificationRepository),
   };
+
+  // BG-04: las respuestas a invitaciones generan una notificación para quien invitó
+  const responseNotificationHandler = new CreateInvitationResponseNotificationHandler(
+    deps.invitationRepository,
+    deps.familyRepository,
+    deps.notificationRepository,
+  );
+  deps.eventBus.subscribe<InvitationAccepted>("family-access.invitation-accepted", (event) =>
+    responseNotificationHandler.handleAccepted(event),
+  );
+  deps.eventBus.subscribe<InvitationDeclined>("family-access.invitation-declined", (event) =>
+    responseNotificationHandler.handleDeclined(event),
+  );
 
   return {
     useCases,
@@ -120,6 +169,13 @@ function buildFamilyAccessModule(deps: FamilyAccessModuleDependencies): FamilyAc
         getMyPendingInvitationsQuery: useCases.getMyPendingInvitations,
         getFamilyInvitationsQuery: useCases.getFamilyInvitations,
         userDirectory: deps.userDirectory,
+      });
+      registerNotificationRoutes(app, {
+        authenticate,
+        getMyNotificationsQuery: useCases.getMyNotifications,
+        getUnreadNotificationsCountQuery: useCases.getUnreadNotificationsCount,
+        markNotificationReadUseCase: useCases.markNotificationRead,
+        markAllNotificationsReadUseCase: useCases.markAllNotificationsRead,
       });
     },
   };

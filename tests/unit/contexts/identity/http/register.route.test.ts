@@ -6,6 +6,7 @@ import { FamilyId } from "../../../../../src/contexts/family-access/domain/value
 import { UserId } from "../../../../../src/contexts/family-access/domain/value-objects/user-id.js";
 import { InMemoryFamilyRepository } from "../../../../../src/contexts/family-access/infrastructure/persistence/in-memory-family.repository.js";
 import { InMemoryInvitationRepository } from "../../../../../src/contexts/family-access/infrastructure/persistence/in-memory-invitation.repository.js";
+import { InMemoryNotificationRepository } from "../../../../../src/contexts/family-access/infrastructure/persistence/in-memory-notification.repository.js";
 import {
   hashPassword,
   verifyPassword,
@@ -31,6 +32,7 @@ describe("POST /auth/register", () => {
       familyAccess: {
         familyRepository,
         invitationRepository: new InMemoryInvitationRepository(),
+        notificationRepository: new InMemoryNotificationRepository(),
         userDirectory: { findUserIdByEmail: async () => null },
         eventBus: new InProcessEventBus(),
       },

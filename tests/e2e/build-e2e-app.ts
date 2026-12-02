@@ -5,6 +5,7 @@ import { DrizzleBudgetPeriodStatusRepository } from "../../src/contexts/budgetin
 import { IdentityUserDirectoryAdapter } from "../../src/contexts/family-access/infrastructure/adapters/identity-user-directory.adapter.js";
 import { DrizzleFamilyRepository } from "../../src/contexts/family-access/infrastructure/persistence/drizzle-family.repository.js";
 import { DrizzleInvitationRepository } from "../../src/contexts/family-access/infrastructure/persistence/drizzle-invitation.repository.js";
+import { DrizzleNotificationRepository } from "../../src/contexts/family-access/infrastructure/persistence/drizzle-notification.repository.js";
 import { GetCategoriesQuery } from "../../src/contexts/financial-tracking/application/queries/get-categories.query.js";
 import { GetFinancialItemsQuery } from "../../src/contexts/financial-tracking/application/queries/get-financial-items.query.js";
 import { GetPaymentMethodsQuery } from "../../src/contexts/financial-tracking/application/queries/get-payment-methods.query.js";
@@ -47,6 +48,7 @@ function buildE2eApp() {
     familyAccess: {
       familyRepository,
       invitationRepository: new DrizzleInvitationRepository(),
+      notificationRepository: new DrizzleNotificationRepository(),
       userDirectory: new IdentityUserDirectoryAdapter(
         new GetUserIdByEmailQuery(userRepository),
         userRepository,

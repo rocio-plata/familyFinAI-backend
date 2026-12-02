@@ -86,6 +86,13 @@ Este documento reúne la situación real del repositorio y clasifica cada punto 
 
 ## Family & Access
 
+### Resuelto
+
+- Notificaciones de invitaciones para la app (spec 012, BG-01 a BG-07): `GET /me/notifications`,
+  `GET /me/notifications/unread-count`, `POST /me/notifications/:id/read` y
+  `POST /me/notifications/read-all`. `INVITATION_RECEIVED` se deriva de las invitaciones;
+  `INVITATION_ACCEPTED`/`INVITATION_DECLINED` se guardan solo para quien invitó (migración `0015`).
+
 ### Pendiente
 
 - Implementar notificaciones reales por email para las invitaciones; actualmente están fuera del

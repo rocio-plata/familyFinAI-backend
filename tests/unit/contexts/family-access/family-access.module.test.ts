@@ -11,6 +11,7 @@ import { FakeEventBus } from "../../shared/doubles/fake-event-bus.js";
 import { FakeUserDirectory } from "./doubles/fake-user-directory.js";
 import { InMemoryFamilyRepository } from "./doubles/in-memory-family.repository.js";
 import { InMemoryInvitationRepository } from "./doubles/in-memory-invitation.repository.js";
+import { InMemoryNotificationRepository } from "./doubles/in-memory-notification.repository.js";
 
 describe("buildFamilyAccessModule", () => {
   test("registra las rutas del contexto y quedan operativas end-to-end", async () => {
@@ -22,6 +23,7 @@ describe("buildFamilyAccessModule", () => {
     const module = buildFamilyAccessModule({
       familyRepository: new InMemoryFamilyRepository(),
       invitationRepository: new InMemoryInvitationRepository(),
+      notificationRepository: new InMemoryNotificationRepository(),
       userDirectory: new FakeUserDirectory(),
       eventBus: new FakeEventBus(),
     });
@@ -42,6 +44,7 @@ describe("buildFamilyAccessModule", () => {
     const module = buildFamilyAccessModule({
       familyRepository: new InMemoryFamilyRepository(),
       invitationRepository: new InMemoryInvitationRepository(),
+      notificationRepository: new InMemoryNotificationRepository(),
       userDirectory: new FakeUserDirectory(),
       eventBus: new FakeEventBus(),
     });

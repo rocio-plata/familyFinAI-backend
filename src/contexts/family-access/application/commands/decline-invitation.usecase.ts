@@ -1,4 +1,5 @@
 // src/contexts/family-access/application/commands/decline-invitation.usecase.ts
+import type { EventBus } from "../../../../platform/events/event-bus.js";
 import { EmailAddress } from "../../../../shared-kernel/domain/email-address.js";
 import { InvitationNotForUserError } from "../../domain/errors/invitation-not-for-user.error.js";
 import { InvitationNotFoundError } from "../../domain/errors/invitation-not-found.error.js";
@@ -15,6 +16,7 @@ class DeclineInvitationUseCase {
   constructor(
     private readonly invitationRepository: InvitationRepository,
     private readonly userDirectory: UserDirectoryPort,
+    private readonly eventBus: EventBus,
   ) {}
 
   async execute(command: DeclineInvitationCommand): Promise<void> {
@@ -22,8 +24,12 @@ class DeclineInvitationUseCase {
     if (!invitation) throw new InvitationNotFoundError(command.invitationId);
     const email = await this.userDirectory.findEmailByUserId?.(command.userId);
     if (!email) throw new InvitationNotForUserError(command.invitationId);
-    invitation.decline(EmailAddress.of(email));
+    invitation.decline(EmailAddress.of(email), command.userId);
     await this.invitationRepository.save(invitation);
+
+    for (const event of invitation.pullDomainEvents()) {
+      await this.eventBus.publish(event);
+    }
   }
 }
 
