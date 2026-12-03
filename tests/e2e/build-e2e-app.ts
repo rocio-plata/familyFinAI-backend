@@ -1,7 +1,7 @@
 // tests/e2e/build-e2e-app.ts
 
-import { DrizzleBudgetConfigurationRepository } from "../../src/contexts/budgeting/infrastructure/persistence/drizzle-budget-configuration.repository.js";
-import { DrizzleBudgetPeriodStatusRepository } from "../../src/contexts/budgeting/infrastructure/persistence/drizzle-budget-period-status.repository.js";
+import { DrizzleBudgetRepository } from "../../src/contexts/budgeting/infrastructure/persistence/drizzle-budget.repository.js";
+import { FamilyFinancialActivityAdapter } from "../../src/contexts/family-access/infrastructure/adapters/family-financial-activity.adapter.js";
 import { IdentityUserDirectoryAdapter } from "../../src/contexts/family-access/infrastructure/adapters/identity-user-directory.adapter.js";
 import { DrizzleFamilyRepository } from "../../src/contexts/family-access/infrastructure/persistence/drizzle-family.repository.js";
 import { DrizzleInvitationRepository } from "../../src/contexts/family-access/infrastructure/persistence/drizzle-invitation.repository.js";
@@ -42,6 +42,8 @@ function buildE2eApp() {
   const paymentMethodPeriodAggregateRepository =
     new DrizzlePaymentMethodPeriodAggregateRepository();
 
+  const budgetRepository = new DrizzleBudgetRepository();
+
   return buildApp({
     jwtService: new JwtService(new TextEncoder().encode("e2e-test-secret")),
     logLevel: "silent",
@@ -55,6 +57,10 @@ function buildE2eApp() {
       ),
       eventBus,
       unitOfWork: new DrizzleUnitOfWork(),
+      financialActivity: new FamilyFinancialActivityAdapter(
+        financialItemRepository,
+        budgetRepository,
+      ),
     },
     identity: {
       userRepository,
@@ -83,8 +89,7 @@ function buildE2eApp() {
     },
     budgeting: {
       familyRepository,
-      budgetConfigurationRepository: new DrizzleBudgetConfigurationRepository(),
-      budgetPeriodStatusRepository: new DrizzleBudgetPeriodStatusRepository(),
+      budgetRepository,
       getCategoriesQuery: new GetCategoriesQuery(categoryRepository),
       eventBus,
     },

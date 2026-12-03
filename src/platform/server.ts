@@ -6,10 +6,8 @@ import { DrizzleSuggestionRepository } from "../contexts/ai-assistance/infrastru
 import { InMemoryAiUsageRepository } from "../contexts/ai-assistance/infrastructure/persistence/in-memory-ai-usage.repository.js";
 import { InMemoryMerchantCategoryHistoryRepository } from "../contexts/ai-assistance/infrastructure/persistence/in-memory-merchant-category-history.repository.js";
 import { InMemorySuggestionRepository } from "../contexts/ai-assistance/infrastructure/persistence/in-memory-suggestion.repository.js";
-import { DrizzleBudgetConfigurationRepository } from "../contexts/budgeting/infrastructure/persistence/drizzle-budget-configuration.repository.js";
-import { DrizzleBudgetPeriodStatusRepository } from "../contexts/budgeting/infrastructure/persistence/drizzle-budget-period-status.repository.js";
-import { InMemoryBudgetConfigurationRepository } from "../contexts/budgeting/infrastructure/persistence/in-memory-budget-configuration.repository.js";
-import { InMemoryBudgetPeriodStatusRepository } from "../contexts/budgeting/infrastructure/persistence/in-memory-budget-period-status.repository.js";
+import { DrizzleBudgetRepository } from "../contexts/budgeting/infrastructure/persistence/drizzle-budget.repository.js";
+import { InMemoryBudgetRepository } from "../contexts/budgeting/infrastructure/persistence/in-memory-budget.repository.js";
 import { FamilyFinancialActivityAdapter } from "../contexts/family-access/infrastructure/adapters/family-financial-activity.adapter.js";
 import { IdentityUserDirectoryAdapter } from "../contexts/family-access/infrastructure/adapters/identity-user-directory.adapter.js";
 import { DrizzleFamilyRepository } from "../contexts/family-access/infrastructure/persistence/drizzle-family.repository.js";
@@ -93,12 +91,9 @@ const categoryPeriodAggregateRepository = usePostgres
 const paymentMethodPeriodAggregateRepository = usePostgres
   ? new DrizzlePaymentMethodPeriodAggregateRepository()
   : new InMemoryPaymentMethodPeriodAggregateRepository();
-const budgetConfigurationRepository = usePostgres
-  ? new DrizzleBudgetConfigurationRepository()
-  : new InMemoryBudgetConfigurationRepository();
-const budgetPeriodStatusRepository = usePostgres
-  ? new DrizzleBudgetPeriodStatusRepository()
-  : new InMemoryBudgetPeriodStatusRepository();
+const budgetRepository = usePostgres
+  ? new DrizzleBudgetRepository()
+  : new InMemoryBudgetRepository();
 const refreshTokenRepository = usePostgres
   ? new DrizzleRefreshTokenRepository()
   : new InMemoryRefreshTokenRepository();
@@ -125,7 +120,7 @@ const app = buildApp({
     unitOfWork,
     financialActivity: new FamilyFinancialActivityAdapter(
       financialItemRepository,
-      budgetConfigurationRepository,
+      budgetRepository,
     ),
   },
   identity: {
@@ -152,8 +147,7 @@ const app = buildApp({
   },
   budgeting: {
     familyRepository,
-    budgetConfigurationRepository,
-    budgetPeriodStatusRepository,
+    budgetRepository,
     getCategoriesQuery: new GetCategoriesQuery(categoryRepository),
     eventBus,
   },

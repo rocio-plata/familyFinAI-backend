@@ -12,7 +12,7 @@ src/
 │   ├── identity/             # Usuarios, registro, login y perfil
 │   ├── family-access/        # Familias, miembros, invitaciones y membresías
 │   ├── financial-tracking/   # Categorías, tags y movimientos financieros
-│   ├── budgeting/            # Casos de uso iniciales de presupuestos mensuales
+│   ├── budgeting/            # Presupuestos por categoría y mes
 │   ├── reporting/            # Queries, handlers, persistencia y endpoints de Reporting
 │   └── ai-assistance/        # Sugerencias de texto/recibos, HTTP y persistencia
 ├── platform/
@@ -52,9 +52,9 @@ casos de uso y rutas HTTP. Publica eventos de dominio para que otros contextos p
 
 ## Otros contextos y estado
 
-`Budgeting` tiene implementados sus comandos/queries, handlers, persistencia InMemory y Drizzle,
-composición, rutas HTTP y cobertura e2e; queda pendiente la definición del evento `BudgetOverspent`
-y algunas decisiones de negocio secundarias. `Reporting` tiene implementados los read models
+`Budgeting` gestiona presupuestos por categoría y mes (comandos, query, limpieza al eliminar
+categorías, persistencia InMemory y Drizzle, rutas HTTP y e2e); ver sus pendientes en
+`uses-cases/casos-de-uso-budgeting.md`. `Reporting` tiene implementados los read models
 `CategoryPeriodAggregate` y `PaymentMethodPeriodAggregate`, seis queries, ocho event handlers,
 persistencia InMemory y Drizzle, composición, suscripciones al `EventBus`, seis rutas HTTP y
 tests HTTP/e2e.
@@ -95,6 +95,6 @@ de proveedores externos.
 | Family & Access | Implementado con memoria y PostgreSQL |
 | Financial Tracking | Implementado con memoria y PostgreSQL |
 | Auth y refresh tokens | Implementado con memoria y PostgreSQL |
-| Budgeting | Completamente implementado con memoria y PostgreSQL; quedan pendientes decisiones funcionales y eventos secundarios |
+| Budgeting | Completamente implementado con memoria y PostgreSQL; presupuestos por mes |
 | Reporting | Queries, handlers, persistencia, composición y endpoints de los read models por categoría y medio de pago implementados |
 | AI Assistance | Fases 0-4 implementadas; Fases 5-6 pendientes |

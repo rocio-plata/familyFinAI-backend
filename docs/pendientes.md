@@ -41,7 +41,6 @@ Este documento reúne la situación real del repositorio y clasifica cada punto 
 
 ### Pendiente
 
-- [ ] Definir y publicar el evento `BudgetOverspent` cuando un status mensual cruce el límite.
 - [ ] Implementar notificaciones reales por email para invitaciones.
 - [ ] Revisar `plan-*.md`, `hallazgos-codex.md` y `revision-ai-assistance-main.md`: son históricos y pueden contener estados o códigos de error obsoletos. (`api-contract.md`, `openapi.yaml`, Postman y los casos de uso ya se sincronizaron con el código.)
 - [ ] Completar los campos de sugerencias de IA `paymentMethodId`, `note` y
@@ -73,11 +72,12 @@ Este documento reúne la situación real del repositorio y clasifica cada punto 
 
 ### Pendiente
 
-- Definir y publicar el evento `BudgetOverspent` cuando un status mensual cruce el límite.
+- Eliminar las tablas `budget_configurations` y `budget_period_statuses` del modelo anterior.
+- Reintento o transacción para la limpieza de presupuestos al eliminar una categoría.
 
 ### Resuelto
 
-- [x] Integración end-to-end: `tests/e2e/budgeting-lifecycle.test.ts` crea un movimiento por HTTP y verifica que actualiza `BudgetPeriodStatus` a través del `EventBus` (alta, edición que cruza el límite y borrado).
+- [x] Presupuestos por mes (2026-12-03), con e2e en `tests/e2e/budgeting-lifecycle.test.ts`.
 
 ### Decisión cerrada
 

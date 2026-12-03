@@ -7,7 +7,7 @@ aplicación; los pendientes reales se indican al final del documento.
 Convención: cada caso de uso indica **actor**, **precondiciones**, **flujo principal**, **flujos alternativos/errores**, y **eventos de dominio disparados**.
 
 La moneda familiar se puede consultar mediante `GET /families/:familyId/settings`. El cambio de
-moneda requiere rol `OWNER` y se bloquea cuando existen movimientos o presupuestos activos; las
+moneda requiere rol `OWNER` y se bloquea cuando existen movimientos o presupuestos del mes en curso o futuros; las
 razones se devuelven como `ITEMS_EXIST` y/o `ACTIVE_BUDGETS_EXIST`.
 
 `GET /me/profile` devuelve también `userId`. `GET /me/families` devuelve `defaultCurrency` y
