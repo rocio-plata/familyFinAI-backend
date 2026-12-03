@@ -123,6 +123,7 @@ function buildFinancialTrackingModule(
       deps.categoryRepository,
       new CategoryDeletionService(deps.financialItemRepository),
       getFamilyMembershipQuery,
+      deps.eventBus,
     ),
     deleteFinancialItem: new DeleteFinancialItemUseCase(
       deps.financialItemRepository,

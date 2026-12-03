@@ -2,10 +2,7 @@
 import assert from "node:assert/strict";
 import { after, describe, test } from "node:test";
 import { eq } from "drizzle-orm";
-import {
-  budgetConfigurations,
-  budgetPeriodStatuses,
-} from "../../src/contexts/budgeting/infrastructure/persistence/schema.js";
+import { budgets } from "../../src/contexts/budgeting/infrastructure/persistence/schema.js";
 import { families } from "../../src/contexts/family-access/infrastructure/persistence/schema.js";
 import {
   categories,
@@ -20,6 +17,7 @@ import {
 } from "../../src/contexts/reporting/infrastructure/persistence/schema.js";
 import { refreshTokens } from "../../src/platform/auth/schema.js";
 import { db, pool } from "../../src/platform/db/connection.js";
+import { Period } from "../../src/shared-kernel/domain/period.js";
 import { buildE2eApp } from "./build-e2e-app.js";
 
 // Requiere DATABASE_URL apuntando a un Postgres real con la migración aplicada
@@ -27,8 +25,8 @@ import { buildE2eApp } from "./build-e2e-app.js";
 const hasDatabase = Boolean(process.env.DATABASE_URL);
 const skip = hasDatabase ? false : "requiere DATABASE_URL";
 
-describe("Flujo E2E: presupuesto reacciona a movimientos vía EventBus", () => {
-  test("crear, actualizar y borrar un movimiento actualiza BudgetPeriodStatus", {
+describe("Flujo E2E: presupuestos por mes", () => {
+  test("crea, copia, convive con movimientos y se limpia al eliminar la categoría", {
     skip,
   }, async () => {
     const app = buildE2eApp();
@@ -46,90 +44,57 @@ describe("Flujo E2E: presupuesto reacciona a movimientos vía EventBus", () => {
       const { accessToken, defaultFamilyId, userId } = registerResponse.json();
       createdUserIds.push(userId);
       createdFamilyIds.push(defaultFamilyId);
-      const authHeader = { authorization: `Bearer ${accessToken}` };
 
-      const categoryResponse = await app.inject({
-        method: "POST",
-        url: `/families/${defaultFamilyId}/categories`,
-        headers: authHeader,
-        payload: { type: "EXPENSE", name: "Comida Budget" },
+      const call = (method: "GET" | "POST" | "PATCH" | "DELETE", url: string, payload?: object) =>
+        app.inject({
+          method,
+          url: `/families/${defaultFamilyId}${url}`,
+          headers: { authorization: `Bearer ${accessToken}` },
+          payload,
+        });
+      const current = Period.current();
+      const next = current.next().toString();
+      const lockReasons = async () => (await call("GET", "/settings")).json().currencyLockReasons;
+
+      const category = await call("POST", "/categories", {
+        type: "EXPENSE",
+        name: "Comida Budget",
       });
-      assert.equal(categoryResponse.statusCode, 201);
-      const categoryId = categoryResponse.json().id;
+      assert.equal(category.statusCode, 201);
+      const categoryId = category.json().id;
 
-      const budgetResponse = await app.inject({
-        method: "POST",
-        url: `/families/${defaultFamilyId}/budgets`,
-        headers: authHeader,
-        payload: { categoryId, amount: 100000 },
+      // gasto previo al presupuesto: eliminarlo después no debe fallar
+      const item = await call("POST", "/items", {
+        amount: 30000,
+        categoryId,
+        title: "Supermercado",
+        occurredOn: new Date(Date.now() - 60_000).toISOString(),
       });
-      assert.equal(budgetResponse.statusCode, 201);
+      assert.equal(item.statusCode, 201);
 
-      const period = "2026-05";
-      const occurredOn = "2026-05-10T12:00:00.000Z";
-
-      const createItemResponse = await app.inject({
-        method: "POST",
-        url: `/families/${defaultFamilyId}/items`,
-        headers: authHeader,
-        payload: { amount: 30000, categoryId, title: "Supermercado", occurredOn },
+      const budget = await call("POST", "/budgets", {
+        categoryId,
+        period: current.toString(),
+        amount: 100000,
       });
-      assert.equal(createItemResponse.statusCode, 201);
-      const itemId = createItemResponse.json().id;
+      assert.equal(budget.statusCode, 201);
 
-      const budgetsAfterCreate = await app.inject({
-        method: "GET",
-        url: `/families/${defaultFamilyId}/budgets?period=${period}`,
-        headers: authHeader,
-      });
-      const entryAfterCreate = budgetsAfterCreate
-        .json()
-        .find((entry: { categoryId: string }) => entry.categoryId === categoryId);
-      assert.equal(entryAfterCreate?.spent.amount, 30000);
-      assert.equal(entryAfterCreate?.remaining.amount, 70000);
-      assert.equal(entryAfterCreate?.isOverspent, false);
+      const copy = await call("POST", "/budgets/copy-previous", { period: next });
+      assert.equal(copy.statusCode, 201);
+      assert.equal(copy.json().budgets.length, 1);
+      const repeated = await call("POST", "/budgets/copy-previous", { period: next });
+      assert.equal(repeated.json().error, "BUDGETING.BUDGET_PERIOD_NOT_EMPTY");
 
-      const updateItemResponse = await app.inject({
-        method: "PATCH",
-        url: `/families/${defaultFamilyId}/items/${itemId}`,
-        headers: authHeader,
-        payload: { amount: 150000, currency: "CLP" },
-      });
-      assert.equal(updateItemResponse.statusCode, 200);
+      assert.equal((await call("DELETE", `/items/${item.json().id}`)).statusCode, 204);
+      assert.deepEqual(await lockReasons(), ["ACTIVE_BUDGETS_EXIST"]);
 
-      const budgetsAfterUpdate = await app.inject({
-        method: "GET",
-        url: `/families/${defaultFamilyId}/budgets?period=${period}`,
-        headers: authHeader,
-      });
-      const entryAfterUpdate = budgetsAfterUpdate
-        .json()
-        .find((entry: { categoryId: string }) => entry.categoryId === categoryId);
-      assert.equal(entryAfterUpdate?.spent.amount, 150000);
-      assert.equal(entryAfterUpdate?.isOverspent, true);
-
-      const deleteItemResponse = await app.inject({
-        method: "DELETE",
-        url: `/families/${defaultFamilyId}/items/${itemId}`,
-        headers: authHeader,
-      });
-      assert.equal(deleteItemResponse.statusCode, 204);
-
-      const budgetsAfterDelete = await app.inject({
-        method: "GET",
-        url: `/families/${defaultFamilyId}/budgets?period=${period}`,
-        headers: authHeader,
-      });
-      const entryAfterDelete = budgetsAfterDelete
-        .json()
-        .find((entry: { categoryId: string }) => entry.categoryId === categoryId);
-      assert.equal(entryAfterDelete?.spent.amount ?? 0, 0);
-      assert.equal(entryAfterDelete?.isOverspent ?? false, false);
+      assert.equal((await call("DELETE", `/categories/${categoryId}`)).statusCode, 204);
+      assert.deepEqual((await call("GET", `/budgets?period=${next}`)).json(), []);
+      assert.deepEqual(await lockReasons(), []);
     } finally {
       for (const familyId of createdFamilyIds) {
         await db.delete(financialItems).where(eq(financialItems.familyId, familyId));
-        await db.delete(budgetPeriodStatuses).where(eq(budgetPeriodStatuses.familyId, familyId));
-        await db.delete(budgetConfigurations).where(eq(budgetConfigurations.familyId, familyId));
+        await db.delete(budgets).where(eq(budgets.familyId, familyId));
         await db
           .delete(categoryPeriodAggregates)
           .where(eq(categoryPeriodAggregates.familyId, familyId));

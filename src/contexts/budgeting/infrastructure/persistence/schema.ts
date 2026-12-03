@@ -10,6 +10,29 @@ import {
   varchar,
 } from "drizzle-orm/pg-core";
 
+// Un presupuesto por familia, categoría de gasto y mes (YYYY-MM).
+export const budgets = pgTable(
+  "budgets",
+  {
+    id: uuid("id").primaryKey(),
+    familyId: uuid("family_id").notNull(),
+    categoryId: uuid("category_id").notNull(),
+    period: varchar("period", { length: 7 }).notNull(),
+    amountMinor: bigint("amount_minor", { mode: "number" }).notNull(),
+    currency: varchar("currency", { length: 3 }).notNull(),
+  },
+  (table) => ({
+    familyPeriodIndex: index("budgets_family_period_idx").on(table.familyId, table.period),
+    naturalKey: uniqueIndex("budgets_natural_key").on(
+      table.familyId,
+      table.categoryId,
+      table.period,
+    ),
+  }),
+);
+
+// Tablas del modelo recurrente anterior. La aplicación ya no las lee ni las escribe; se
+// conservan para no perder datos (la migración 0016 copió de ellas a `budgets`).
 export const budgetConfigurations = pgTable(
   "budget_configurations",
   {

@@ -21,6 +21,7 @@ import { FinancialItemType } from "../../../../src/contexts/financial-tracking/d
 import { Title } from "../../../../src/contexts/financial-tracking/domain/value-objects/title.js";
 import { TransactionDate } from "../../../../src/contexts/financial-tracking/domain/value-objects/transaction-date.js";
 import { Money } from "../../../../src/shared-kernel/domain/money.js";
+import { FakeEventBus } from "../../shared/doubles/fake-event-bus.js";
 import { InMemoryFamilyRepository } from "../family-access/doubles/in-memory-family.repository.js";
 import { InMemoryCategoryRepository } from "./doubles/in-memory-category.repository.js";
 import { InMemoryFinancialItemRepository } from "./doubles/in-memory-financial-item.repository.js";
@@ -43,6 +44,7 @@ describe("DeleteCategoryUseCase", () => {
       categoryRepository,
       new CategoryDeletionService(financialItemRepository),
       new GetFamilyMembershipQuery(familyRepository),
+      new FakeEventBus(),
     );
 
     ownerId = UserId.generate();

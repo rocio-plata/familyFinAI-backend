@@ -90,7 +90,7 @@ Elimina un movimiento.
   2. Se elimina vía `FinancialItemRepository.delete()` (o se marca eliminado, según estrategia de persistencia a definir).
 - **Errores posibles**: `FinancialItemNotFoundError`.
 - **Eventos disparados**: `ItemDeleted`.
-- **Nota de impacto cruzado**: `Budgeting` y `Reporting` deben "revertir" el efecto que tuvo `ItemRecorded` sobre sus read models/presupuestos.
+- **Nota de impacto cruzado**: `Budgeting` y `Reporting` deben "revertir" el efecto que tuvo `ItemRecorded` sobre sus read models (`Budgeting` ya no acumula gasto).
 
 ---
 
@@ -166,7 +166,7 @@ Elimina físicamente una categoría, usando `CategoryDeletionService`.
   3. Se invoca `CategoryDeletionService.delete(category)` — internamente consulta `FinancialItemRepository.countByCategory()`.
   4. Si no tiene items asociados, se elimina físicamente vía `CategoryRepository.delete()`; si tiene, se rechaza.
 - **Errores posibles**: `InsufficientRoleError`, `CategoryNotFoundError`, `CategoryHasAssociatedItemsError`.
-- **Eventos disparados**: ninguno definido (a diferencia de `CategoryDeprecated`, que sí está en el catálogo original — ver pendientes, puede que `DeleteCategory` no necesite evento propio ya que, por definición, nunca tuvo items ni afectó reportes).
+- **Eventos disparados**: `CategoryDeleted`; `Budgeting` lo escucha para eliminar los presupuestos de la categoría.
 - **Nota de diseño**: una categoría **con items asociados nunca puede eliminarse físicamente** — la única forma de retirarla del uso activo preservando el histórico es `DeprecateCategory` (caso de uso 9). `DeleteCategory` solo aplica a categorías que nunca se usaron.
 
 ---
@@ -526,7 +526,7 @@ Reordena las categorías de un tipo para la pantalla de administración.
 
 1. **Permisos** — **resuelto**: `CreateCategory`, `ReactivateCategory`, `UpdateCategory`, `DeleteCategory`, `DeprecateCategory`, `RenameTag`, `DeleteTag` y `DeprecateTag` quedaron restringidos a `Owner` (validan vía `GetFamilyMembershipQuery` y lanzan `InsufficientRoleError`); `AddTagToCategory` y `ReorderCategoryTags` quedaron abiertos a cualquier `Member` (sin chequeo de rol en el caso de uso). `CreateFinancialItem`, `UpdateFinancialItem`, `ReclassifyFinancialItem` y `DeleteFinancialItem` tampoco validan rol — cualquier `Member` de la familia puede operar sobre los movimientos, incluyendo los registrados por otro miembro.
 2. **Eventos de actualización de categoría** — **resuelto**: se implementó sin evento propio, tal como estaba definido; `UpdateCategoryUseCase` y `RenameTagUseCase` no reciben `EventBus` ni publican eventos. Si Reporting necesitara reaccionar a cambios de nombre o ícono en el futuro, sería una mejora posterior.
-3. **`DeleteCategory`/`DeleteTag` sin evento** — **resuelto**: se implementaron sin publicar eventos (no reciben `EventBus`), confirmando que por definición nunca tuvieron items asociados y no hay nada que revertir en otros contextos.
+3. **Eventos de `DeleteCategory`/`DeleteTag`** — `DeleteTag` no publica eventos. `DeleteCategory` publica `CategoryDeleted` porque una categoría sin movimientos puede tener presupuestos.
 4. **`AddTagToCategory` sobre categoría deprecada** — **resuelto e implementado**: se rechaza con `CategoryNotActiveError`; una categoría debe reactivarse primero (`ReactivateCategory`) antes de poder agregarle tags nuevos.
 5. **Estrategia de borrado de `FinancialItem`** — **resuelto**: borrado físico. `DeleteFinancialItemUseCase` invoca `FinancialItemRepository.delete()` y publica `ItemDeleted` para que `Budgeting`/`Reporting` reviertan el efecto de `ItemRecorded`.
 6. **Resolución de `Currency` por defecto**: ✅ resuelto en la ruta HTTP de creación. `CreateFinancialItemUseCase` recibe un `Money` ya construido y la ruta consulta `GetFamilyDefaultCurrencyQuery` cuando el cliente no envía moneda.

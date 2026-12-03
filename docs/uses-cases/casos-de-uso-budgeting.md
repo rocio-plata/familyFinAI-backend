@@ -1,263 +1,106 @@
-# Budgeting — Diseño de casos de uso
+# Budgeting — Casos de uso
 
-> Estado: `CreateBudgetConfiguration`, `UpdateDefaultBudgetAmount` y
-> `SetBudgetOverrideForPeriod`, `RemoveBudgetOverrideForPeriod` y
-> `DeactivateBudgetConfiguration`, `GetBudgets`, `OnItemRecordedHandler` y
-> `OnItemAmountChangedHandler`, `OnItemReclassifiedHandler` y `OnItemDeletedHandler` ya están
-> implementados y probados.
-> La persistencia InMemory y Drizzle de `BudgetConfiguration` y `BudgetPeriodStatus`, la composición,
-> las suscripciones al `EventBus` y las seis rutas HTTP ya están implementadas. Los presupuestos
-> pueden gestionarse por cualquier `Member`; no se exige rol `Owner`.
+> Estado (2026-12-03): modelo de **presupuestos por mes** implementado y probado (unitarias,
+> integración PostgreSQL y e2e). Sustituye al modelo recurrente con excepciones
+> (`BudgetConfiguration` / `BudgetPeriodStatus`). Contrato HTTP en `docs/api-contract.md` §3.5.
 
-Este documento describe el comportamiento objetivo del contexto. No debe interpretarse como una lista de endpoints disponibles ni como un contrato HTTP implementado.
+Contexto `Budgeting` (subdominio de soporte). Cualquier miembro de la familia (`OWNER` o `MEMBER`)
+puede consultar y gestionar presupuestos.
 
-Documentación de los casos de uso del contexto `Budgeting`. Sigue la misma convención usada en
-`casos-de-uso-family-access.md` y `casos-de-uso-financial-tracking.md`: **actor**,
-**precondiciones**, **flujo principal**, **flujos alternativos/errores**, **eventos de dominio
-disparados**.
+## Modelo
 
-Recordatorio de arquitectura: `Budgeting` es un **subdominio de soporte** (no core domain). Consume eventos de `Financial Tracking` (`ItemRecorded`, `ItemAmountChanged`, `ItemReclassified`, `ItemDeleted`) para mantener el seguimiento de gasto actualizado — el usuario interactúa con comandos explícitos (crear/editar presupuesto), mientras el recálculo del gasto ocurre vía **event handlers**.
+**`Budget`** (Aggregate Root): familia + categoría de gasto + mes (`Period`, `YYYY-MM`) + monto
+límite (`Money`, entero en la unidad menor, mayor que cero).
 
-## Modelo de mensualidad: híbrido (recurrente + overrides por período)
+- Como máximo uno por familia, categoría y mes (índice único `budgets_natural_key`).
+- Los meses no dependen entre sí: no hay monto recurrente ni copia automática.
+- Conserva la moneda con la que se creó.
+- `Budgeting` **no acumula lo gastado**: el cliente lo calcula con los movimientos. Por eso no
+  escucha eventos de movimientos, y registrar, editar, reclasificar o eliminar uno nunca depende
+  del estado de los presupuestos.
 
-Los presupuestos son **mensuales**, con un modelo híbrido: se definen una vez y se aplican automáticamente cada mes (recurrente), pero se pueden sobrescribir para un mes específico sin afectar los demás. Esto separa dos conceptos que cambian por razones distintas:
+El backend no restringe qué meses se pueden editar. La regla "mes en curso y hasta 12 adelante,
+pasados solo consulta" la aplica la app.
 
-- **`BudgetConfiguration`** (Aggregate Root) — la configuración recurrente por familia + categoría: un monto por defecto, y un mapa de excepciones puntuales por período (`overrides`). Cambia con poca frecuencia (el usuario la edita a propósito).
-- **`BudgetPeriodStatus`** (Aggregate Root separado) — el seguimiento real de gasto de una familia + categoría + mes específico, con el límite resuelto (`limitAmount`, snapshot al momento de crear el registro del mes) y el `spent` acumulado. Cambia con cada movimiento financiero registrado en esa categoría/mes.
-- **`Period`** (Value Object compartido) — año + mes (ej. `"2026-09"`), con `Period.current()` y `Period.fromDate(date)` como factories.
+## Comandos
 
-`BudgetPeriodStatus.limitAmount` es un snapshot deliberado: si se cambia el `defaultAmount` de la configuración, los períodos ya generados no cambian su límite retroactivamente — solo los períodos nuevos (o un recálculo explícito, todavía no previsto) toman el valor actualizado.
+### 1. CreateBudget
 
----
+- **Entrada**: `familyId`, `categoryId`, `period`, `limitAmount`.
+- **Precondiciones**: la moneda es la de la familia; la categoría es de la familia, está activa y es
+  de gasto; no tiene presupuesto en ese mes.
+- **Errores**: `FamilyNotFoundError`, `CurrencyMismatchError`, `CategoryNotFoundError`,
+  `CategoryNotActiveError`, `CategoryNotExpenseError`, `InvalidBudgetAmountError`,
+  `DuplicateBudgetError`.
+- **Eventos**: `BudgetCreated`.
 
-## Comandos sobre `BudgetConfiguration`
+### 2. ChangeBudgetAmount
 
-### 1. CreateBudgetConfiguration
+- **Entrada**: `familyId`, `budgetId`, `limitAmount`.
+- Cambia solo ese presupuesto (ese mes). Admite categorías archivadas.
+- La moneda debe ser la de la familia y la del presupuesto.
+- **Errores**: `BudgetNotFoundError` (también si es de otra familia), `CurrencyMismatchError`,
+  `InvalidBudgetAmountError`.
 
-> Estado de implementación: implementado en
-> `src/contexts/budgeting/application/commands/create-budget-configuration.usecase.ts`, con
-> pruebas unitarias. Valida la familia, la categoría activa de tipo `Expense`, evita duplicados
-> activos, persiste mediante `BudgetConfigurationRepository` y publica `BudgetCreated`. La
-> persistencia, composición y ruta HTTP están implementadas.
+### 3. DeleteBudget
 
-Define un presupuesto recurrente para una categoría, con un monto por defecto que aplica desde ahora en adelante, todos los meses.
+- **Entrada**: `familyId`, `budgetId`.
+- Elimina solo ese mes. No toca la categoría ni sus movimientos; se puede volver a crear.
+- **Errores**: `BudgetNotFoundError`.
 
-- **Actor**: un `Member` de la familia. Las rutas HTTP actuales no exigen rol `Owner`.
-- **Precondiciones**: la familia existe; la categoría existe en `Financial Tracking` y está `Active`; no existe ya una `BudgetConfiguration` activa para esa categoría.
-- **Entrada**: `familyId`, `categoryId`, `defaultAmount`.
-- **Flujo principal**:
-  1. Se valida `defaultAmount` como `Money`.
-  2. Se valida que la categoría exista y esté activa (consulta cruzada a `Financial Tracking`, vía un puerto tipo `CategoryLookupPort`).
-  3. Se valida que no exista otra `BudgetConfiguration` activa para la misma `categoryId`.
-  4. Se invoca `BudgetConfiguration.create(familyId, categoryId, defaultAmount)`.
-  5. Se persiste vía `BudgetConfigurationRepository.save()`.
-- **Errores posibles**: `InvalidMoneyError`, `CategoryNotFoundError`, `CategoryNotActiveError`, `CategoryNotExpenseError`, `DuplicateBudgetConfigurationError`.
-- **Eventos disparados**: `BudgetCreated`.
+### 4. CopyPreviousMonthBudgets
 
----
-
-### 2. UpdateDefaultBudgetAmount
-
-> Estado de implementación: implementado en
-> `src/contexts/budgeting/application/commands/update-default-budget-amount.usecase.ts`, con
-> pruebas unitarias. Valida que la configuración pertenezca a la familia, actualiza y persiste el
-> monto por defecto sin modificar los estados mensuales ya generados. La persistencia, composición y
-> ruta HTTP están implementadas.
-
-Modifica el monto por defecto de la configuración recurrente (afecta a los períodos futuros que no tengan un override propio; no modifica retroactivamente períodos ya generados).
-
-- **Actor**: mismo criterio que `CreateBudgetConfiguration`.
-- **Precondiciones**: la `BudgetConfiguration` existe y pertenece a la familia.
-- **Entrada**: `familyId`, `budgetConfigurationId`, `newDefaultAmount`.
-- **Flujo principal**:
-  1. Se busca la `BudgetConfiguration`.
-  2. Se valida `newDefaultAmount` como `Money`.
-  3. Se invoca `budgetConfiguration.updateDefaultAmount(newDefaultAmount)`.
-  4. Se persiste.
-- **Errores posibles**: `BudgetConfigurationNotFoundError`, `InvalidMoneyError`.
-- **Eventos disparados**: ninguno.
-- **Nota de diseño (confirmada)**: este cambio **nunca** afecta `BudgetPeriodStatus` ya generados (meses pasados o el mes en curso) — solo aplica a partir de los períodos que se generen desde ahora en adelante, ya que `BudgetPeriodStatus` toma un snapshot del límite al momento de crearse. Esto es distinto del comportamiento de `SetBudgetOverrideForPeriod` (caso de uso 3), que sí actualiza de inmediato el `BudgetPeriodStatus` del mes específico al que apunta, incluso si ya tiene gasto acumulado.
-
----
-
-### 3. SetBudgetOverrideForPeriod
-
-> Estado de implementación: implementado en
-> `src/contexts/budgeting/application/commands/set-budget-override-for-period.usecase.ts`, con
-> pruebas unitarias. Guarda el override, actualiza inmediatamente el `BudgetPeriodStatus` si ya
-> existe y no crea un status mensual ausente. La persistencia, composición y ruta HTTP están
-> implementadas; la publicación de `BudgetOverspent` todavía debe definirse cuando se implemente ese
-> evento.
-
-Sobrescribe el monto límite para un mes específico, sin afectar la configuración recurrente ni otros meses.
-
-- **Actor**: mismo criterio que `CreateBudgetConfiguration`.
-- **Precondiciones**: la `BudgetConfiguration` existe.
-- **Entrada**: `familyId`, `budgetConfigurationId`, `period`, `overrideAmount`.
-- **Flujo principal**:
-  1. Se busca la `BudgetConfiguration`.
-  2. Se valida `overrideAmount` como `Money`.
-  3. Se invoca `budgetConfiguration.setOverrideForPeriod(period, overrideAmount)`.
-  4. Se persiste.
-  5. Se busca el `BudgetPeriodStatus` correspondiente a `familyId` + `categoryId` + `period`. Si existe (ya hay gasto registrado ese mes), se actualiza su `limitAmount` al nuevo `overrideAmount` de inmediato — el cambio aplica en el momento, incluso con gasto ya acumulado. Si no existe todavía, no hay nada que actualizar (se creará con el valor correcto cuando llegue el primer gasto).
-- **Errores posibles**: `BudgetConfigurationNotFoundError`, `InvalidMoneyError`.
-- **Eventos disparados**: `BudgetOverspent` (si al actualizar el `limitAmount` el `BudgetPeriodStatus` queda en sobregiro y no lo estaba antes).
-
----
-
-### 4. RemoveBudgetOverrideForPeriod
-
-> Estado de implementación: implementado en
-> `src/contexts/budgeting/application/commands/remove-budget-override-for-period.usecase.ts`, con
-> pruebas unitarias. Valida la pertenencia familiar, elimina el override, persiste la configuración
-> y vuelve al monto por defecto para el período. La persistencia, composición y ruta HTTP están
-> implementadas.
-
-Elimina la excepción de un mes específico, volviendo a usar el monto por defecto de la configuración recurrente para ese período.
-
-- **Entrada**: `familyId`, `budgetConfigurationId`, `period`.
-- **Flujo principal**:
-  1. Se busca la `BudgetConfiguration`.
-  2. Se invoca `budgetConfiguration.removeOverrideForPeriod(period)`.
-  3. Se persiste.
-- **Errores posibles**: `BudgetConfigurationNotFoundError`, `NoOverrideForPeriodError` (si no existía override para ese período).
-- **Eventos disparados**: ninguno.
-
----
-
-### 5. DeactivateBudgetConfiguration
-
-> Estado de implementación: implementado en
-> `src/contexts/budgeting/application/commands/deactivate-budget-configuration.usecase.ts`, con
-> pruebas unitarias. Valida la pertenencia familiar, desactiva la configuración y persiste el
-> cambio sin eliminar ni modificar el histórico de `BudgetPeriodStatus`. La persistencia, composición
-> y ruta HTTP están implementadas.
-
-Desactiva el presupuesto recurrente — deja de generar seguimiento para meses futuros, pero conserva el histórico de `BudgetPeriodStatus` ya generado.
-
-- **Entrada**: `familyId`, `budgetConfigurationId`.
-- **Flujo principal**:
-  1. Se busca la `BudgetConfiguration`.
-  2. Se invoca `budgetConfiguration.deactivate()`.
-  3. Se persiste.
-- **Errores posibles**: `BudgetConfigurationNotFoundError`.
-- **Eventos disparados**: ninguno.
-- **Nota de diseño**: se prefiere `deactivate()` sobre un borrado físico, ya que el histórico de `BudgetPeriodStatus` de meses pasados debe seguir siendo consultable en `Reporting` aunque el presupuesto ya no esté vigente — mismo criterio que "deprecar" en `Category`/`Tag`.
-
----
+- **Entrada**: `familyId`, `period` (destino). El origen es siempre el mes inmediatamente anterior.
+- **Precondiciones**: el destino no tiene presupuestos y el origen tiene al menos uno.
+- Copia categoría y monto de las categorías activas; omite las archivadas y devuelve cuántas omitió
+  (`omittedArchivedCount`). Si todas están archivadas, no crea nada y lo informa.
+- **Todo o nada**: la inserción es una única transacción que vuelve a comprobar que el destino está
+  vacío. Repetirla no sobrescribe ni duplica.
+- No convierte montos: si algún presupuesto a copiar está en una moneda distinta a la actual de la
+  familia, no se copia ninguno (`CurrencyMismatchError`).
+- **Errores**: `BudgetPeriodNotEmptyError`, `NoBudgetsToCopyError`, `CurrencyMismatchError`.
+- **Eventos**: un `BudgetCreated` por presupuesto creado.
 
 ## Queries
 
-### 6. GetBudgets
+### 5. GetBudgets
 
-> Estado de implementación: implementado en
-> `src/contexts/budgeting/application/queries/get-budgets.query.ts`, con pruebas unitarias. Lista
-> configuraciones activas, resuelve overrides, usa gasto cero cuando falta `BudgetPeriodStatus`,
-> calcula el restante y obtiene el nombre de categoría mediante `GetCategoriesQuery`. La persistencia,
-> composición y ruta HTTP están implementadas.
+- **Entrada**: `familyId`, `period` (opcional; por defecto el mes en curso en
+  `REPORTING_TIMEZONE`).
+- Devuelve solo los presupuestos de ese mes (identificador, categoría, mes y límite), incluidos los
+  de categorías archivadas. El orden no está garantizado: la app usa el de las categorías.
 
-Lista los presupuestos de la familia para un período dado, con su estado de gasto — corresponde a la tabla `Category / Budget / Spent / Remaining` de la especificación original.
+## Reacciones a otros contextos
 
-- **Actor**: cualquier `Member` de la familia.
-- **Entrada**: `familyId`, `period` (opcional, default: `Period.current()`).
-- **Flujo principal**:
-  1. Se buscan todas las `BudgetConfiguration` activas de la familia.
-  2. Por cada una, se resuelve el monto aplicable al período (`resolveAmountFor(period)` — override si existe, si no el `defaultAmount`).
-  3. Se busca el `BudgetPeriodStatus` correspondiente a esa categoría + período; si no existe todavía (nadie ha gastado en esa categoría este mes), se asume `spent = 0` sin crear el registro (se crea recién con el primer `ItemRecorded`, ver el handler correspondiente).
-  4. Se calcula `Remaining = limitAmount - spent`.
-  5. Se devuelve la lista, incluyendo el nombre de la categoría (consulta cruzada a `Financial Tracking`).
-- **Errores posibles**: ninguno propio.
-- **Nota de producto**: esta sección es **opcional y configurable desde Settings**, según la especificación original — la visibilidad es una preferencia de UI/familia, no una regla de este caso de uso.
+### 6. OnCategoryDeletedHandler
 
----
+`CategoryDeleted` (`Financial Tracking`) elimina todos los presupuestos de esa categoría, de todos
+los meses. Archivar una categoría **no** los elimina.
 
-## Event Handlers (reacciones automáticas, no invocados por el usuario)
+## Reglas en otros contextos
 
-Se registran contra el `EventBus` y reaccionan a eventos publicados por `Financial Tracking`. Todos operan sobre `BudgetPeriodStatus`, nunca sobre `BudgetConfiguration`.
+El cambio de moneda de la familia (`Family & Access`) solo se bloquea (`ACTIVE_BUDGETS_EXIST`) si
+hay presupuestos del **mes en curso o futuros**. Los de meses pasados no bloquean y conservan su
+moneda.
 
-### 7. OnItemRecordedHandler
+## Datos del modelo anterior
 
-> Estado de implementación: implementado en
-> `src/contexts/budgeting/application/event-handlers/on-item-recorded.event-handler.ts`, con
-> pruebas unitarias. Ignora ingresos y categorías sin presupuesto, crea el `BudgetPeriodStatus`
-> con el override/default aplicable y acumula el gasto en statuses existentes. La composición,
-> suscripción y persistencia están implementadas; queda por definir la publicación de `BudgetOverspent`.
+La migración `0016_monthly_budgets` crea la tabla `budgets` y copia de cada configuración **activa**
+cuya categoría de gasto sigue existiendo:
 
-- **Se dispara con**: `ItemRecorded`.
-- **Flujo principal**:
-  1. Si `event.type !== Expense`, se ignora.
-  2. Se busca una `BudgetConfiguration` activa para `familyId` + `categoryId` del evento; si no existe, no se hace nada (no todas las categorías tienen presupuesto).
-  3. Se calcula `period = Period.fromDate(event.occurredOn)`.
-  4. Se busca (o se crea, si es el primer gasto del mes en esa categoría) el `BudgetPeriodStatus` para `familyId` + `categoryId` + `period`, usando `budgetConfiguration.resolveAmountFor(period)` como `limitAmount` inicial.
-  5. Se invoca `budgetPeriodStatus.registerSpending(event.amount)`.
-  6. Se persiste.
-- **Eventos disparados**: `BudgetOverspent` (si `registerSpending` cruza el límite y no lo había cruzado antes).
+- el mes en curso (según `America/Santiago`), con la excepción del mes o el monto predeterminado;
+- cada mes con excepción propia;
+- cada mes pasado con gasto registrado, con el límite que tenía.
 
----
+No se copian las configuraciones desactivadas, las huérfanas (categoría eliminada) ni los montos 0.
+El monto recurrente **no** se proyecta a meses futuros sin excepción. Las tablas
+`budget_configurations` y `budget_period_statuses` se conservan sin uso; eliminarlas queda pendiente.
 
-### 8. OnItemAmountChangedHandler
+## Pendientes
 
-> Estado de implementación: implementado en
-> `src/contexts/budgeting/application/event-handlers/on-item-amount-changed.event-handler.ts`,
-> con pruebas unitarias. Ignora ingresos y categorías sin presupuesto, aplica el delta entre
-> `newAmount` y `previousAmount` sobre el status mensual y conserva el límite. La composición,
-> suscripción y persistencia están implementadas; queda por definir la publicación de `BudgetOverspent`.
-
-- **Se dispara con**: `ItemAmountChanged`.
-- **Precondición de diseño**: el evento ya incluye tanto el monto anterior como el nuevo (`previousAmount`, `newAmount`), y el handler está implementado.
-- **Flujo principal**: igual que `OnItemRecordedHandler` en la resolución del `BudgetPeriodStatus`, pero aplicando la diferencia (`newAmount - previousAmount`) en vez del monto completo.
-- **Eventos disparados**: `BudgetOverspent` (si aplica).
-
----
-
-### 9. OnItemReclassifiedHandler
-
-> Estado de implementación: implementado en
-> `src/contexts/budgeting/application/event-handlers/on-item-reclassified.event-handler.ts`, con
-> pruebas unitarias. Ignora ingresos, resta el gasto del status de origen y lo suma al status de
-> destino cuando existe una configuración activa, creando el status si es necesario. La composición,
-> suscripción y persistencia están implementadas; queda por definir la publicación de `BudgetOverspent`.
-
-- **Se dispara con**: `ItemReclassified`.
-- **Flujo principal**:
-  1. Se resta el monto del `BudgetPeriodStatus` de la categoría anterior (si existía uno para ese período).
-  2. Se suma el monto al `BudgetPeriodStatus` de la nueva categoría (creándolo si es necesario, igual que en `OnItemRecordedHandler`).
-- **Eventos disparados**: `BudgetOverspent` (para el `BudgetPeriodStatus` de destino, si aplica).
-
----
-
-### 10. OnItemDeletedHandler
-
-> Estado de implementación: implementado en
-> `src/contexts/budgeting/application/event-handlers/on-item-deleted.event-handler.ts`, con
-> pruebas unitarias. Ignora ingresos y categorías sin configuración, y resta el importe del
-> `BudgetPeriodStatus` existente sin crear statuses nuevos. La composición, suscripción y persistencia
-> están implementadas; queda por definir la publicación de `BudgetOverspent`.
-
-- **Se dispara con**: `ItemDeleted`.
-- **Flujo principal**: resta el monto del `BudgetPeriodStatus` correspondiente a la categoría/período del item eliminado, si existe.
-- **Eventos disparados**: ninguno.
-
----
-
-## Resumen de errores nuevos a definir
-
-| Error | Casos de uso donde aparece | ¿Ya existe? |
-|---|---|---|
-| `BudgetConfigurationNotFoundError` | UpdateDefaultBudgetAmount, SetBudgetOverrideForPeriod, RemoveBudgetOverrideForPeriod, DeactivateBudgetConfiguration | ✅ definido e implementado |
-| `DuplicateBudgetConfigurationError` | CreateBudgetConfiguration | ✅ definido e implementado |
-| `CategoryNotExpenseError` | CreateBudgetConfiguration | ✅ definido e implementado |
-| `NoOverrideForPeriodError` | RemoveBudgetOverrideForPeriod | ✅ definido e implementado |
-| `InvalidPeriodError` | Construcción de `Period` (mes fuera de 1–12) | ✅ shared-kernel |
-| `CategoryNotFoundError` / `CategoryNotActiveError` | CreateBudgetConfiguration | (compartidos con `Financial Tracking`) |
-| `InvalidMoneyError` | Varios | ✅ shared-kernel |
-
-## Decisiones abiertas y mejoras futuras
-
-1. **Permisos**: mismo punto abierto que en `Financial Tracking` — ¿cualquier `Member` puede gestionar presupuestos, o solo `Owner`?
-2. **`Money` compartido**: ✅ movido a `shared-kernel/domain/money.ts` (junto con `InvalidMoneyError` en `shared-kernel/errors/`), igual que `Currency`; `Budgeting` ya no depende del dominio interno de `Financial Tracking` para este VO.
-3. **Consulta cruzada de categorías**: `CreateBudgetConfiguration` usa temporalmente `GetCategoriesQuery` como consulta síncrona pública de `Financial Tracking`; `GetBudgets` deberá reutilizar este contrato o extraer un puerto/adaptador dedicado si el contexto crece.
-4. **`ItemAmountChanged` necesita `previousAmount`**: ✅ resuelto en el evento compartido; Reporting y Budgeting ya utilizan el payload completo.
-5. **Backfill histórico**: no se recalculan presupuestos desde `financial_items`. Después de resetear
-  la base de datos, las tablas de Budgeting comienzan vacías y se poblarán únicamente con eventos
-  nuevos; los repositorios solo rehidratan filas propias ya persistidas.
+- Eliminar las tablas del modelo anterior cuando ya no se necesiten.
+- `OnCategoryDeletedHandler` corre después de borrar la categoría y fuera de su transacción: si
+  fallara, quedarían presupuestos huérfanos (no hay reintento).
+- Crear un presupuesto a la vez que se cambia la moneda o se elimina la categoría no está
+  serializado.
+- Alertas de presupuesto excedido (`BudgetOverspent`): fuera de alcance con este modelo.

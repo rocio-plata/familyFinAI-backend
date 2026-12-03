@@ -6,28 +6,19 @@ import type { GetFamilyDefaultCurrencyQuery } from "../family-access/application
 import type { GetFamilyMembershipQuery } from "../family-access/application/queries/get-family-membership.query.js";
 import type { FamilyRepository } from "../family-access/domain/repositories/family.repository.js";
 import type { GetCategoriesQuery } from "../financial-tracking/application/queries/get-categories.query.js";
-import type { ItemAmountChanged } from "../financial-tracking/domain/events/item-amount-changed.event.js";
-import type { ItemDeleted } from "../financial-tracking/domain/events/item-deleted.event.js";
-import type { ItemReclassified } from "../financial-tracking/domain/events/item-reclassified.event.js";
-import type { ItemRecorded } from "../financial-tracking/domain/events/item-recorded.event.js";
-import { CreateBudgetConfigurationUseCase } from "./application/commands/create-budget-configuration.usecase.js";
-import { DeactivateBudgetConfigurationUseCase } from "./application/commands/deactivate-budget-configuration.usecase.js";
-import { RemoveBudgetOverrideForPeriodUseCase } from "./application/commands/remove-budget-override-for-period.usecase.js";
-import { SetBudgetOverrideForPeriodUseCase } from "./application/commands/set-budget-override-for-period.usecase.js";
-import { UpdateDefaultBudgetAmountUseCase } from "./application/commands/update-default-budget-amount.usecase.js";
-import { OnItemAmountChangedEventHandler } from "./application/event-handlers/on-item-amount-changed.event-handler.js";
-import { OnItemDeletedEventHandler } from "./application/event-handlers/on-item-deleted.event-handler.js";
-import { OnItemReclassifiedEventHandler } from "./application/event-handlers/on-item-reclassified.event-handler.js";
-import { OnItemRecordedEventHandler } from "./application/event-handlers/on-item-recorded.event-handler.js";
+import type { CategoryDeleted } from "../financial-tracking/domain/events/category-deleted.event.js";
+import { ChangeBudgetAmountUseCase } from "./application/commands/change-budget-amount.usecase.js";
+import { CopyPreviousMonthBudgetsUseCase } from "./application/commands/copy-previous-month-budgets.usecase.js";
+import { CreateBudgetUseCase } from "./application/commands/create-budget.usecase.js";
+import { DeleteBudgetUseCase } from "./application/commands/delete-budget.usecase.js";
+import { OnCategoryDeletedEventHandler } from "./application/event-handlers/on-category-deleted.event-handler.js";
 import { GetBudgetsQuery } from "./application/queries/get-budgets.query.js";
-import type { BudgetConfigurationRepository } from "./domain/repositories/budget-configuration.repository.js";
-import type { BudgetPeriodStatusRepository } from "./domain/repositories/budget-period-status.repository.js";
+import type { BudgetRepository } from "./domain/repositories/budget.repository.js";
 import { registerBudgetingRoutes } from "./infrastructure/http/budgeting.routes.js";
 
 interface BudgetingModuleDependencies {
   familyRepository: FamilyRepository;
-  budgetConfigurationRepository: BudgetConfigurationRepository;
-  budgetPeriodStatusRepository: BudgetPeriodStatusRepository;
+  budgetRepository: BudgetRepository;
   getCategoriesQuery: GetCategoriesQuery;
   eventBus: EventBus;
 }
@@ -41,60 +32,28 @@ function buildBudgetingModule(
   getFamilyMembershipQuery: GetFamilyMembershipQuery,
   getFamilyDefaultCurrencyQuery: GetFamilyDefaultCurrencyQuery,
 ): BudgetingModule {
-  const createBudgetConfigurationUseCase = new CreateBudgetConfigurationUseCase(
+  const createBudgetUseCase = new CreateBudgetUseCase(
     deps.familyRepository,
     deps.getCategoriesQuery,
-    deps.budgetConfigurationRepository,
+    deps.budgetRepository,
     deps.eventBus,
   );
-  const updateDefaultBudgetAmountUseCase = new UpdateDefaultBudgetAmountUseCase(
-    deps.budgetConfigurationRepository,
+  const changeBudgetAmountUseCase = new ChangeBudgetAmountUseCase(
+    deps.budgetRepository,
     getFamilyDefaultCurrencyQuery,
   );
-  const setBudgetOverrideForPeriodUseCase = new SetBudgetOverrideForPeriodUseCase(
-    deps.budgetConfigurationRepository,
-    deps.budgetPeriodStatusRepository,
-    getFamilyDefaultCurrencyQuery,
-  );
-  const removeBudgetOverrideForPeriodUseCase = new RemoveBudgetOverrideForPeriodUseCase(
-    deps.budgetConfigurationRepository,
-  );
-  const deactivateBudgetConfigurationUseCase = new DeactivateBudgetConfigurationUseCase(
-    deps.budgetConfigurationRepository,
-  );
-  const getBudgetsQuery = new GetBudgetsQuery(
-    deps.budgetConfigurationRepository,
-    deps.budgetPeriodStatusRepository,
+  const deleteBudgetUseCase = new DeleteBudgetUseCase(deps.budgetRepository);
+  const copyPreviousMonthBudgetsUseCase = new CopyPreviousMonthBudgetsUseCase(
+    deps.budgetRepository,
     deps.getCategoriesQuery,
+    getFamilyDefaultCurrencyQuery,
+    deps.eventBus,
   );
+  const getBudgetsQuery = new GetBudgetsQuery(deps.budgetRepository);
 
-  const recordedHandler = new OnItemRecordedEventHandler(
-    deps.budgetConfigurationRepository,
-    deps.budgetPeriodStatusRepository,
-  );
-  const amountChangedHandler = new OnItemAmountChangedEventHandler(
-    deps.budgetConfigurationRepository,
-    deps.budgetPeriodStatusRepository,
-  );
-  const reclassifiedHandler = new OnItemReclassifiedEventHandler(
-    deps.budgetConfigurationRepository,
-    deps.budgetPeriodStatusRepository,
-  );
-  const deletedHandler = new OnItemDeletedEventHandler(
-    deps.budgetConfigurationRepository,
-    deps.budgetPeriodStatusRepository,
-  );
-  deps.eventBus.subscribe<ItemRecorded>("financial-tracking.item-recorded", (event) =>
-    recordedHandler.handle(event),
-  );
-  deps.eventBus.subscribe<ItemAmountChanged>("financial-tracking.item-amount-changed", (event) =>
-    amountChangedHandler.handle(event),
-  );
-  deps.eventBus.subscribe<ItemReclassified>("financial-tracking.item-reclassified", (event) =>
-    reclassifiedHandler.handle(event),
-  );
-  deps.eventBus.subscribe<ItemDeleted>("financial-tracking.item-deleted", (event) =>
-    deletedHandler.handle(event),
+  const categoryDeletedHandler = new OnCategoryDeletedEventHandler(deps.budgetRepository);
+  deps.eventBus.subscribe<CategoryDeleted>("financial-tracking.category-deleted", (event) =>
+    categoryDeletedHandler.handle(event),
   );
 
   return {
@@ -104,11 +63,10 @@ function buildBudgetingModule(
         requireFamilyMembership: (minRole) =>
           requireFamilyMembership(getFamilyMembershipQuery, minRole),
         getFamilyDefaultCurrencyQuery,
-        createBudgetConfigurationUseCase,
-        updateDefaultBudgetAmountUseCase,
-        setBudgetOverrideForPeriodUseCase,
-        removeBudgetOverrideForPeriodUseCase,
-        deactivateBudgetConfigurationUseCase,
+        createBudgetUseCase,
+        changeBudgetAmountUseCase,
+        deleteBudgetUseCase,
+        copyPreviousMonthBudgetsUseCase,
         getBudgetsQuery,
       });
     },

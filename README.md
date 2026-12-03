@@ -176,7 +176,7 @@ Para el detalle del estado de cada contexto, ver `docs/estructura-proyecto.md`.
 - **API de identidad y acceso**: registro, login, perfil, cambio de contraseña, familias, invitaciones y membresías.
 - **Registro financiero**: categorías, tags y movimientos de gastos/ingresos, con filtros y protección de datos por familia.
 - **Medios de pago**: entidades, preferencias por usuario y familia, casos de uso, rutas HTTP, tests unitarios HTTP, tests de integración PostgreSQL, read model por período y repositorios Drizzle. Al crear una familia se generan los medios por defecto y al aceptar una invitación se asigna el default del nuevo miembro. La migración está aplicada; `npm run db:reset` no conserva datos anteriores ni requiere backfill.
-- **Presupuestos**: comandos y queries, cuatro handlers, persistencia InMemory/Drizzle y seis rutas HTTP bajo `/families/:familyId/budgets`.
+- **Presupuestos**: presupuestos por categoría y mes, copia del mes anterior, persistencia InMemory/Drizzle y cinco rutas HTTP bajo `/families/:familyId/budgets`.
 - **Reportes**: read models materializados por categoría y medio de pago, seis queries, ocho handlers, persistencia InMemory/Drizzle, seis rutas HTTP y tests HTTP/e2e, incluida `/families/:familyId/reports/by-payment-method`.
 - **Asistencia con IA**: sugerencias de texto y recibos bajo la filosofía "la IA propone, el usuario confirma". Incluye adaptadores fake determinísticos, confirmación contra `Financial Tracking`, historial comercio-categoría y persistencia PostgreSQL.
 - **Seguridad y aislamiento**: autenticación por JWT, refresh tokens rotables y autorización mediante pertenencia a la familia.
@@ -208,7 +208,7 @@ El backend sigue **Domain-Driven Design (DDD)** con **arquitectura hexagonal** (
 ### Comunicación entre contextos
 
 - **Síncrona** (llamada a caso de uso público de otro contexto): cuando el origen necesita el resultado para continuar. Ej.: `AI Assistance` confirmando una sugerencia llama al caso de uso `CreateFinancialItem` de `Financial Tracking`.
-- **Asíncrona** (eventos de dominio vía event bus in-process): cuando el destino solo reacciona. Ej.: `ItemRecorded` es escuchado por `Budgeting` y `Reporting`.
+- **Asíncrona** (eventos de dominio vía event bus in-process): cuando el destino solo reacciona. Ej.: `ItemRecorded` es escuchado por `Reporting`.
 
 `Financial Tracking`, como core domain, publica los eventos financieros. Además, su módulo compone handlers de automatización que reaccionan a `FamilyCreated`, `InvitationAccepted` y `MemberRemoved` para mantener las preferencias de medios de pago.
 
@@ -216,7 +216,7 @@ El backend sigue **Domain-Driven Design (DDD)** con **arquitectura hexagonal** (
 
 - `Family & Access`: `FamilyCreated`, `MemberInvited`, `InvitationAccepted`, `MemberRemoved`, `MemberRoleChanged`
 - `Financial Tracking`: `ItemRecorded`, `ItemAmountChanged`, `ItemReclassified`, `ItemDeleted`, `ItemPaymentMethodChanged`, `CategoryDeprecated`, `TagDeprecated`
-- `Budgeting`: `BudgetCreated`, `BudgetOverspent`, `BudgetPeriodClosed`
+- `Budgeting`: `BudgetCreated`
 - `AI Assistance`: `SuggestionGenerated`, `SuggestionConfirmed`, `SuggestionDiscarded`, `MerchantCategoryLearned`
 
 ### IA — Anticorruption Layer
@@ -261,7 +261,7 @@ El desarrollo de casos de uso sigue **TDD** (Red → Green → Refactor), con `n
 
 **Pendiente:**
 
-- `Budgeting`: dominio, cinco comandos/queries, cuatro handlers, persistencia InMemory/Drizzle, composición, suscripciones al `EventBus` y seis rutas HTTP implementados con pruebas; quedan pendientes únicamente los trabajos listados en la documentación de Budgeting.
+- `Budgeting`: presupuestos por mes (cuatro comandos y una query), limpieza al eliminar categorías, persistencia InMemory/Drizzle y cinco rutas HTTP implementados con pruebas; pendientes en la documentación de Budgeting.
 - Automatizar en CI la ejecución de las suites PostgreSQL y la verificación reproducible de migraciones.
 - `AI Assistance`: las Fases 0-4 están implementadas: dominio, adaptadores fake, cuatro casos de uso núcleo, cuatro rutas HTTP, persistencia Drizzle/in-memory, migración y composición. Quedan pendientes `AskFinancialQuestion`, `GenerateInsights` y rate limiting.
 - Proveedores reales para `AI Assistance` (OpenAI, Anthropic u otro), como sustitución futura de los adaptadores fake actuales.

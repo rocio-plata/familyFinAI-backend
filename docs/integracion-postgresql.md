@@ -40,8 +40,8 @@ src/
 │   │       └── drizzle-category.repository.ts
 │   ├── budgeting/
 │   │   └── infrastructure/persistence/
-│   │       ├── schema.ts                          # budget_configurations, budget_period_statuses
-│   │       └── drizzle-budget-configuration.repository.ts
+│   │       ├── schema.ts                          # budgets (+ tablas antiguas sin uso)
+│   │       └── drizzle-budget.repository.ts
 │   ├── reporting/
 │   │   └── infrastructure/persistence/
 │   │       └── schema.ts                          # category_period_aggregates
@@ -212,6 +212,10 @@ export const financialItems = pgTable("financial_items", {
 **Nota sobre `Money`**: se descompone en `amount` (`numeric`, nunca `float`/`double` — precisión exacta requerida para dinero) + `currency` por separado. `numeric(14, 2)` da margen amplio para montos en CLP sin decimales relevantes, pero deja espacio si en el futuro se soportan monedas con decimales.
 
 ### `budgeting/infrastructure/persistence/schema.ts`
+
+> Histórico: desde la migración `0016` la aplicación solo usa la tabla `budgets` (familia,
+> categoría, mes, monto en unidad menor y moneda; única por familia + categoría + mes). El bloque
+> siguiente describe las tablas del modelo anterior, que se conservan sin uso.
 
 ```typescript
 import { boolean, index, jsonb, numeric, pgTable, uniqueIndex, uuid, varchar } from "drizzle-orm/pg-core";

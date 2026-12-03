@@ -5536,8 +5536,7 @@
                   "pm.test('status 201', () => pm.response.to.have.status(201));",
                   "const body = pm.response.json();",
                   "pm.environment.set('budgetId', body.id);",
-                  "pm.test('activo', () => pm.expect(body.isActive).to.be.true);",
-                  "pm.test('tiene defaultAmount', () => pm.expect(body.defaultAmount).to.exist);"
+                  "pm.test('límite 200000 CLP', () => pm.expect(body.limitAmount).to.eql({ amount: 200000, currency: 'CLP' }));"
                 ]
               }
             }
@@ -5567,7 +5566,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"categoryId\": \"{{categoryId}}\",\n  \"amount\": 200000,\n  \"currency\": \"CLP\"\n}"
+              "raw": "{\n  \"period\": \"{{currentPeriod}}\",\n  \"categoryId\": \"{{categoryId}}\",\n  \"amount\": 200000,\n  \"currency\": \"CLP\"\n}"
             }
           }
         },
@@ -5580,7 +5579,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('status 409', () => pm.response.to.have.status(409));",
-                  "pm.test('error BUDGETING.DUPLICATE_BUDGET_CONFIGURATION', () => pm.expect(pm.response.json().error).to.equal('BUDGETING.DUPLICATE_BUDGET_CONFIGURATION'));"
+                  "pm.test('error BUDGETING.DUPLICATE_BUDGET', () => pm.expect(pm.response.json().error).to.equal('BUDGETING.DUPLICATE_BUDGET'));"
                 ]
               }
             }
@@ -5610,7 +5609,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"categoryId\": \"{{categoryId}}\",\n  \"amount\": 100000\n}"
+              "raw": "{\n  \"period\": \"{{currentPeriod}}\",\n  \"categoryId\": \"{{categoryId}}\",\n  \"amount\": 100000\n}"
             }
           }
         },
@@ -5662,7 +5661,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"categoryId\": \"{{categoryIdSalud}}\",\n  \"amount\": 100000,\n  \"currency\": \"USD\"\n}"
+              "raw": "{\n  \"period\": \"{{currentPeriod}}\",\n  \"categoryId\": \"{{categoryIdSalud}}\",\n  \"amount\": 100000,\n  \"currency\": \"USD\"\n}"
             }
           },
           "description": "C1: los presupuestos nacen en la moneda de la familia."
@@ -5706,7 +5705,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"categoryId\": \"{{categoryId3}}\",\n  \"amount\": 100000\n}"
+              "raw": "{\n  \"period\": \"{{currentPeriod}}\",\n  \"categoryId\": \"{{categoryId3}}\",\n  \"amount\": 100000\n}"
             }
           }
         },
@@ -5719,13 +5718,9 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('status 200', () => pm.response.to.have.status(200));",
-                  "const body = pm.response.json();",
-                  "const b = body.find(x => x.budgetConfigurationId === pm.environment.get('budgetId'));",
+                  "const b = pm.response.json().find(x => x.id === pm.environment.get('budgetId'));",
                   "pm.test('aparece el presupuesto', () => pm.expect(b).to.exist);",
-                  "pm.test('límite 200000 CLP', () => pm.expect(b.limitAmount).to.eql({ amount: 200000, currency: 'CLP' }));",
-                  "pm.test('spent y remaining en CLP', () => { pm.expect(b.spent.currency).to.equal('CLP'); pm.expect(b.remaining.currency).to.equal('CLP'); });",
-                  "pm.test('remaining = límite - gastado', () => pm.expect(b.remaining.amount).to.equal(b.limitAmount.amount - b.spent.amount));",
-                  "pm.test('no excedido', () => pm.expect(b.isOverspent).to.equal(false));"
+                  "pm.test('límite 200000 CLP', () => pm.expect(b.limitAmount).to.eql({ amount: 200000, currency: 'CLP' }));"
                 ]
               }
             }
@@ -5799,7 +5794,7 @@
           }
         },
         {
-          "name": "Update Default Budget Amount",
+          "name": "Change Budget Amount",
           "event": [
             {
               "listen": "test",
@@ -5842,20 +5837,21 @@
           }
         },
         {
-          "name": "Set Budget Override (mes siguiente)",
+          "name": "Copy Previous Month (mes siguiente)",
           "event": [
             {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "pm.test('copia sin omitidas', () => pm.expect(pm.response.json().omittedArchivedCount).to.equal(0));"
                 ]
               }
             }
           ],
           "request": {
-            "method": "PUT",
+            "method": "POST",
             "header": [
               {
                 "key": "Authorization",
@@ -5867,7 +5863,7 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/families/{{defaultFamilyIdA}}/budgets/{{budgetId}}/overrides/{{nextPeriod}}",
+              "raw": "{{baseUrl}}/families/{{defaultFamilyIdA}}/budgets/copy-previous",
               "host": [
                 "{{baseUrl}}"
               ],
@@ -5875,19 +5871,61 @@
                 "families",
                 "{{defaultFamilyIdA}}",
                 "budgets",
-                "{{budgetId}}",
-                "overrides",
-                "{{nextPeriod}}"
+                "copy-previous"
               ]
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"amount\": 350000,\n  \"currency\": \"CLP\"\n}"
+              "raw": "{\n  \"period\": \"{{nextPeriod}}\"\n}"
             }
           }
         },
         {
-          "name": "[F1] Set Budget Override con moneda distinta (debe fallar 409)",
+          "name": "Copy Previous Month otra vez (debe fallar 409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 409', () => pm.response.to.have.status(409));",
+                  "pm.test('error BUDGETING.BUDGET_PERIOD_NOT_EMPTY', () => pm.expect(pm.response.json().error).to.equal('BUDGETING.BUDGET_PERIOD_NOT_EMPTY'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/families/{{defaultFamilyIdA}}/budgets/copy-previous",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "families",
+                "{{defaultFamilyIdA}}",
+                "budgets",
+                "copy-previous"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"period\": \"{{nextPeriod}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "[F1] Change Budget Amount con moneda distinta (debe fallar 409)",
           "event": [
             {
               "listen": "prerequest",
@@ -5910,7 +5948,7 @@
             }
           ],
           "request": {
-            "method": "PUT",
+            "method": "PATCH",
             "header": [
               {
                 "key": "Authorization",
@@ -5922,7 +5960,7 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/families/{{defaultFamilyIdA}}/budgets/{{budgetId}}/overrides/{{nextPeriod}}",
+              "raw": "{{baseUrl}}/families/{{defaultFamilyIdA}}/budgets/{{budgetId}}",
               "host": [
                 "{{baseUrl}}"
               ],
@@ -5930,19 +5968,17 @@
                 "families",
                 "{{defaultFamilyIdA}}",
                 "budgets",
-                "{{budgetId}}",
-                "overrides",
-                "{{nextPeriod}}"
+                "{{budgetId}}"
               ]
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"amount\": 350000,\n  \"currency\": \"USD\"\n}"
+              "raw": "{\n  \"amount\": 100,\n  \"currency\": \"USD\"\n}"
             }
           }
         },
         {
-          "name": "Remove Budget Override",
+          "name": "Delete Budget",
           "event": [
             {
               "listen": "test",
@@ -5963,7 +5999,7 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/families/{{defaultFamilyIdA}}/budgets/{{budgetId}}/overrides/{{nextPeriod}}",
+              "raw": "{{baseUrl}}/families/{{defaultFamilyIdA}}/budgets/{{budgetId}}",
               "host": [
                 "{{baseUrl}}"
               ],
@@ -5971,85 +6007,7 @@
                 "families",
                 "{{defaultFamilyIdA}}",
                 "budgets",
-                "{{budgetId}}",
-                "overrides",
-                "{{nextPeriod}}"
-              ]
-            }
-          }
-        },
-        {
-          "name": "Remove Budget Override otra vez (debe fallar 400)",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('status 400', () => pm.response.to.have.status(400));",
-                  "pm.test('error BUDGETING.NO_OVERRIDE_FOR_PERIOD', () => pm.expect(pm.response.json().error).to.equal('BUDGETING.NO_OVERRIDE_FOR_PERIOD'));"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "DELETE",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{token}}"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/families/{{defaultFamilyIdA}}/budgets/{{budgetId}}/overrides/{{nextPeriod}}",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "families",
-                "{{defaultFamilyIdA}}",
-                "budgets",
-                "{{budgetId}}",
-                "overrides",
-                "{{nextPeriod}}"
-              ]
-            }
-          }
-        },
-        {
-          "name": "Deactivate Budget",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('status 200', () => pm.response.to.have.status(200));",
-                  "const body = pm.response.json();",
-                  "pm.test('isActive false', () => pm.expect(body.isActive).to.be.false);"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{token}}"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/families/{{defaultFamilyIdA}}/budgets/{{budgetId}}/deactivate",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "families",
-                "{{defaultFamilyIdA}}",
-                "budgets",
-                "{{budgetId}}",
-                "deactivate"
+                "{{budgetId}}"
               ]
             }
           }
@@ -8511,7 +8469,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"categoryId\": \"{{categoryIdCurrency}}\",\n  \"amount\": 50000\n}"
+              "raw": "{\n  \"period\": \"{{currentPeriod}}\",\n  \"categoryId\": \"{{categoryIdCurrency}}\",\n  \"amount\": 50000\n}"
             }
           },
           "description": "US$ 500,00."
@@ -8660,7 +8618,7 @@
           }
         },
         {
-          "name": "[F1] Deactivate Budget",
+          "name": "[F1] Delete Budget",
           "event": [
             {
               "listen": "prerequest",
@@ -8676,13 +8634,13 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                  "pm.test('status 204', () => pm.response.to.have.status(204));"
                 ]
               }
             }
           ],
           "request": {
-            "method": "POST",
+            "method": "DELETE",
             "header": [
               {
                 "key": "Authorization",
@@ -8690,7 +8648,7 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/families/{{familyIdCurrency}}/budgets/{{budgetIdCurrency}}/deactivate",
+              "raw": "{{baseUrl}}/families/{{familyIdCurrency}}/budgets/{{budgetIdCurrency}}",
               "host": [
                 "{{baseUrl}}"
               ],
@@ -8698,8 +8656,7 @@
                 "families",
                 "{{familyIdCurrency}}",
                 "budgets",
-                "{{budgetIdCurrency}}",
-                "deactivate"
+                "{{budgetIdCurrency}}"
               ]
             }
           }

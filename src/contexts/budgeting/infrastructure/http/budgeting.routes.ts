@@ -8,73 +8,51 @@ import type { GetFamilyDefaultCurrencyQuery } from "../../../family-access/appli
 import { FamilyId } from "../../../family-access/domain/value-objects/family-id.js";
 import type { Role } from "../../../family-access/domain/value-objects/role.js";
 import { CategoryId } from "../../../financial-tracking/domain/value-objects/category-id.js";
-import type { CreateBudgetConfigurationUseCase } from "../../application/commands/create-budget-configuration.usecase.js";
-import type { DeactivateBudgetConfigurationUseCase } from "../../application/commands/deactivate-budget-configuration.usecase.js";
-import type { RemoveBudgetOverrideForPeriodUseCase } from "../../application/commands/remove-budget-override-for-period.usecase.js";
-import type { SetBudgetOverrideForPeriodUseCase } from "../../application/commands/set-budget-override-for-period.usecase.js";
-import type { UpdateDefaultBudgetAmountUseCase } from "../../application/commands/update-default-budget-amount.usecase.js";
+import type { ChangeBudgetAmountUseCase } from "../../application/commands/change-budget-amount.usecase.js";
+import type { CopyPreviousMonthBudgetsUseCase } from "../../application/commands/copy-previous-month-budgets.usecase.js";
+import type { CreateBudgetUseCase } from "../../application/commands/create-budget.usecase.js";
+import type { DeleteBudgetUseCase } from "../../application/commands/delete-budget.usecase.js";
 import type { GetBudgetsQuery } from "../../application/queries/get-budgets.query.js";
-import { BudgetConfigurationId } from "../../domain/value-objects/budget-configuration-id.js";
+import type { Budget } from "../../domain/entities/budget.js";
+import { BudgetId } from "../../domain/value-objects/budget-id.js";
 
 interface BudgetingRoutesDependencies {
   authenticate: preHandlerHookHandler;
   requireFamilyMembership: (minRole?: Role) => preHandlerHookHandler;
   getFamilyDefaultCurrencyQuery: GetFamilyDefaultCurrencyQuery;
-  createBudgetConfigurationUseCase: CreateBudgetConfigurationUseCase;
-  updateDefaultBudgetAmountUseCase: UpdateDefaultBudgetAmountUseCase;
-  setBudgetOverrideForPeriodUseCase: SetBudgetOverrideForPeriodUseCase;
-  removeBudgetOverrideForPeriodUseCase: RemoveBudgetOverrideForPeriodUseCase;
-  deactivateBudgetConfigurationUseCase: DeactivateBudgetConfigurationUseCase;
+  createBudgetUseCase: CreateBudgetUseCase;
+  changeBudgetAmountUseCase: ChangeBudgetAmountUseCase;
+  deleteBudgetUseCase: DeleteBudgetUseCase;
+  copyPreviousMonthBudgetsUseCase: CopyPreviousMonthBudgetsUseCase;
   getBudgetsQuery: GetBudgetsQuery;
 }
 
 const idSchema = { type: "string", minLength: 1 };
 const periodSchema = { type: "string", pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$" };
+const amountSchema = { type: "integer", minimum: 1, maximum: Number.MAX_SAFE_INTEGER };
+const currencySchema = { type: "string", minLength: 1 };
 const familyParams = {
   type: "object",
   required: ["familyId"],
   properties: { familyId: idSchema },
 };
+const budgetParams = {
+  type: "object",
+  required: ["familyId", "budgetId"],
+  properties: { familyId: idSchema, budgetId: { type: "string", format: "uuid" } },
+};
 
 function registerBudgetingRoutes(app: FastifyInstance, deps: BudgetingRoutesDependencies): void {
   const preHandler = [deps.authenticate, deps.requireFamilyMembership()];
 
-  app.post(
-    "/families/:familyId/budgets",
-    {
-      preHandler,
-      schema: {
-        params: familyParams,
-        body: {
-          type: "object",
-          required: ["categoryId", "amount"],
-          properties: {
-            categoryId: idSchema,
-            amount: { type: "integer", minimum: 0 },
-            currency: { type: "string", minLength: 1 },
-          },
-        },
-      },
-    },
-    async (request, reply) => {
-      const { familyId } = request.params as { familyId: string };
-      const { categoryId, amount, currency } = request.body as {
-        categoryId: string;
-        amount: number;
-        currency?: string;
-      };
-      const parsedFamilyId = FamilyId.of(familyId);
-      const resolvedCurrency = currency
+  async function parseMoney(familyId: FamilyId, amount: number, currency?: string) {
+    return Money.of(
+      amount,
+      currency
         ? Currency.of(currency)
-        : await deps.getFamilyDefaultCurrencyQuery.execute({ familyId: parsedFamilyId });
-      const budget = await deps.createBudgetConfigurationUseCase.execute({
-        familyId: parsedFamilyId,
-        categoryId: parseId(categoryId),
-        defaultAmount: Money.of(amount, resolvedCurrency),
-      });
-      return reply.code(201).send(serializeBudgetConfiguration(budget));
-    },
-  );
+        : await deps.getFamilyDefaultCurrencyQuery.execute({ familyId }),
+    );
+  }
 
   app.get(
     "/families/:familyId/budgets",
@@ -82,161 +60,117 @@ function registerBudgetingRoutes(app: FastifyInstance, deps: BudgetingRoutesDepe
       preHandler,
       schema: {
         params: familyParams,
-        querystring: {
-          type: "object",
-          properties: { period: periodSchema },
-        },
+        querystring: { type: "object", properties: { period: periodSchema } },
       },
     },
     async (request) => {
       const { familyId } = request.params as { familyId: string };
       const { period } = request.query as { period?: string };
-      const parsedFamilyId = FamilyId.of(familyId);
-      const result = await deps.getBudgetsQuery.execute({
-        familyId: parsedFamilyId,
+      const budgets = await deps.getBudgetsQuery.execute({
+        familyId: FamilyId.of(familyId),
         period: period ? parsePeriod(period) : Period.current(),
       });
-      return result.map(serializeBudget);
+      return budgets.map(serializeBudget);
     },
   );
 
-  app.patch(
-    "/families/:familyId/budgets/:budgetConfigurationId",
+  app.post(
+    "/families/:familyId/budgets",
     {
       preHandler,
       schema: {
-        params: {
-          type: "object",
-          required: ["familyId", "budgetConfigurationId"],
-          properties: { familyId: idSchema, budgetConfigurationId: idSchema },
-        },
+        params: familyParams,
         body: {
           type: "object",
-          required: ["amount"],
+          required: ["categoryId", "period", "amount"],
           properties: {
-            amount: { type: "integer", minimum: 0 },
-            currency: { type: "string", minLength: 1 },
-          },
-        },
-      },
-    },
-    async (request) => {
-      const { familyId, budgetConfigurationId } = request.params as {
-        familyId: string;
-        budgetConfigurationId: string;
-      };
-      const { amount, currency } = request.body as { amount: number; currency?: string };
-      const parsedFamilyId = FamilyId.of(familyId);
-      const resolvedCurrency = currency
-        ? Currency.of(currency)
-        : await deps.getFamilyDefaultCurrencyQuery.execute({ familyId: parsedFamilyId });
-      const budget = await deps.updateDefaultBudgetAmountUseCase.execute({
-        familyId: parsedFamilyId,
-        budgetConfigurationId: parseBudgetConfigurationId(budgetConfigurationId),
-        newDefaultAmount: Money.of(amount, resolvedCurrency),
-      });
-      return serializeBudgetConfiguration(budget);
-    },
-  );
-
-  app.put(
-    "/families/:familyId/budgets/:budgetConfigurationId/overrides/:period",
-    {
-      preHandler,
-      schema: {
-        params: {
-          type: "object",
-          required: ["familyId", "budgetConfigurationId", "period"],
-          properties: {
-            familyId: idSchema,
-            budgetConfigurationId: idSchema,
+            categoryId: idSchema,
             period: periodSchema,
-          },
-        },
-        body: {
-          type: "object",
-          required: ["amount"],
-          properties: {
-            amount: { type: "integer", minimum: 0 },
-            currency: { type: "string", minLength: 1 },
-          },
-        },
-      },
-    },
-    async (request) => {
-      const { familyId, budgetConfigurationId, period } = request.params as {
-        familyId: string;
-        budgetConfigurationId: string;
-        period: string;
-      };
-      const { amount, currency } = request.body as { amount: number; currency?: string };
-      const parsedFamilyId = FamilyId.of(familyId);
-      const resolvedCurrency = currency
-        ? Currency.of(currency)
-        : await deps.getFamilyDefaultCurrencyQuery.execute({ familyId: parsedFamilyId });
-      const budget = await deps.setBudgetOverrideForPeriodUseCase.execute({
-        familyId: parsedFamilyId,
-        budgetConfigurationId: parseBudgetConfigurationId(budgetConfigurationId),
-        period: parsePeriod(period),
-        overrideAmount: Money.of(amount, resolvedCurrency),
-      });
-      return serializeBudgetConfiguration(budget);
-    },
-  );
-
-  app.delete(
-    "/families/:familyId/budgets/:budgetConfigurationId/overrides/:period",
-    {
-      preHandler,
-      schema: {
-        params: {
-          type: "object",
-          required: ["familyId", "budgetConfigurationId", "period"],
-          properties: {
-            familyId: idSchema,
-            budgetConfigurationId: idSchema,
-            period: periodSchema,
+            amount: amountSchema,
+            currency: currencySchema,
           },
         },
       },
     },
     async (request, reply) => {
-      const { familyId, budgetConfigurationId, period } = request.params as {
-        familyId: string;
-        budgetConfigurationId: string;
+      const { familyId } = request.params as { familyId: string };
+      const { categoryId, period, amount, currency } = request.body as {
+        categoryId: string;
         period: string;
+        amount: number;
+        currency?: string;
       };
-      await deps.removeBudgetOverrideForPeriodUseCase.execute({
-        familyId: FamilyId.of(familyId),
-        budgetConfigurationId: parseBudgetConfigurationId(budgetConfigurationId),
+      const parsedFamilyId = FamilyId.of(familyId);
+      const budget = await deps.createBudgetUseCase.execute({
+        familyId: parsedFamilyId,
+        categoryId: CategoryId.of(categoryId),
         period: parsePeriod(period),
+        limitAmount: await parseMoney(parsedFamilyId, amount, currency),
       });
-      return reply.code(204).send();
+      return reply.code(201).send(serializeBudget(budget));
     },
   );
 
   app.post(
-    "/families/:familyId/budgets/:budgetConfigurationId/deactivate",
+    "/families/:familyId/budgets/copy-previous",
     {
       preHandler,
       schema: {
-        params: {
+        params: familyParams,
+        body: { type: "object", required: ["period"], properties: { period: periodSchema } },
+      },
+    },
+    async (request, reply) => {
+      const { familyId } = request.params as { familyId: string };
+      const { period } = request.body as { period: string };
+      const result = await deps.copyPreviousMonthBudgetsUseCase.execute({
+        familyId: FamilyId.of(familyId),
+        period: parsePeriod(period),
+      });
+      return reply.code(201).send({
+        period,
+        budgets: result.budgets.map(serializeBudget),
+        omittedArchivedCount: result.omittedArchivedCount,
+      });
+    },
+  );
+
+  app.patch(
+    "/families/:familyId/budgets/:budgetId",
+    {
+      preHandler,
+      schema: {
+        params: budgetParams,
+        body: {
           type: "object",
-          required: ["familyId", "budgetConfigurationId"],
-          properties: { familyId: idSchema, budgetConfigurationId: idSchema },
+          required: ["amount"],
+          properties: { amount: amountSchema, currency: currencySchema },
         },
       },
     },
     async (request) => {
-      const { familyId, budgetConfigurationId } = request.params as {
-        familyId: string;
-        budgetConfigurationId: string;
-      };
-      const budget = await deps.deactivateBudgetConfigurationUseCase.execute({
-        familyId: FamilyId.of(familyId),
-        budgetConfigurationId: parseBudgetConfigurationId(budgetConfigurationId),
+      const { familyId, budgetId } = request.params as { familyId: string; budgetId: string };
+      const { amount, currency } = request.body as { amount: number; currency?: string };
+      const parsedFamilyId = FamilyId.of(familyId);
+      const budget = await deps.changeBudgetAmountUseCase.execute({
+        familyId: parsedFamilyId,
+        budgetId: BudgetId.of(budgetId),
+        limitAmount: await parseMoney(parsedFamilyId, amount, currency),
       });
-      return serializeBudgetConfiguration(budget);
+      return serializeBudget(budget);
+    },
+  );
+
+  app.delete(
+    "/families/:familyId/budgets/:budgetId",
+    { preHandler, schema: { params: budgetParams } },
+    async (request, reply) => {
+      const { familyId, budgetId } = request.params as { familyId: string; budgetId: string };
+      await deps.deleteBudgetUseCase.execute({
+        familyId: FamilyId.of(familyId),
+        budgetId: BudgetId.of(budgetId),
+      });
+      return reply.code(204).send();
     },
   );
 }
@@ -245,53 +179,12 @@ function parsePeriod(value: string): Period {
   return Period.of(Number(value.slice(0, 4)), Number(value.slice(5, 7)));
 }
 
-function parseId(value: string) {
-  return CategoryId.of(value);
-}
-
-function parseBudgetConfigurationId(value: string) {
-  return BudgetConfigurationId.of(value);
-}
-
-function serializeMoney(money: { amount: number; currency: { toString(): string } }) {
-  return toMoneyDto(money as Parameters<typeof toMoneyDto>[0]);
-}
-
-function serializeBudgetConfiguration(budget: {
-  id: { toString(): string };
-  familyId: { toString(): string };
-  categoryId: { toString(): string };
-  defaultAmount: { amount: number; currency: { toString(): string } };
-  isActive: boolean;
-}) {
+function serializeBudget(budget: Budget) {
   return {
     id: budget.id.toString(),
-    familyId: budget.familyId.toString(),
     categoryId: budget.categoryId.toString(),
-    defaultAmount: serializeMoney(budget.defaultAmount),
-    isActive: budget.isActive,
-  };
-}
-
-function serializeBudget(budget: {
-  budgetConfigurationId: string;
-  categoryId: string;
-  categoryName: { toString(): string };
-  period: Period;
-  limitAmount: { amount: number; currency: { toString(): string } };
-  spent: { amount: number; currency: { toString(): string } };
-  remaining: { amount: number; currency: { toString(): string } };
-  isOverspent: boolean;
-}) {
-  return {
-    budgetConfigurationId: budget.budgetConfigurationId,
-    categoryId: budget.categoryId,
-    categoryName: budget.categoryName.toString(),
     period: budget.period.toString(),
-    limitAmount: serializeMoney(budget.limitAmount),
-    spent: serializeMoney(budget.spent),
-    remaining: serializeMoney(budget.remaining),
-    isOverspent: budget.isOverspent,
+    limitAmount: toMoneyDto(budget.limitAmount),
   };
 }
 
