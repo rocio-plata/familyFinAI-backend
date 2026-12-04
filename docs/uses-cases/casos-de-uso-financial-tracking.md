@@ -55,7 +55,7 @@ Corrige uno o más campos editables de un movimiento ya registrado: monto, fecha
   2. Por cada campo presente en la entrada, se valida como su Value Object correspondiente (`Money`, `TransactionDate`, `Title`, `Note`) y se aplica con el método de la entidad que corresponda (`updateAmount`, `updateOccurredOn`, `updateTitle`, `updateNote`).
   3. Se persiste.
 - **Errores posibles**: `FinancialItemNotFoundError`, `InvalidMoneyError`, `FutureTransactionDateError`, `InvalidTitleError`, `InvalidNoteError`.
-- **Eventos disparados**: `ItemAmountChanged` (solo si `amount` fue parte de la entrada). Los cambios de fecha/título/nota no disparan evento propio hoy — a confirmar si algún contexto necesitaría reaccionar a ellos (ver pendientes).
+- **Eventos disparados**: `ItemAmountChanged` (solo si `amount` fue parte de la entrada) y `ItemOccurredOnChanged` (solo si `occurredOn` cambia respecto de la fecha guardada; `Reporting` traslada el movimiento al mes nuevo). Los cambios de título/nota no disparan evento propio hoy — a confirmar si algún contexto necesitaría reaccionar a ellos (ver pendientes).
 - **Nota de diseño**: este caso de uso **no acepta** `categoryId`/`tagId`. Para cambiar la categoría de un movimiento, el frontend debe invocar `ReclassifyFinancialItem` por separado (dos llamadas si el usuario edita ambos tipos de campo a la vez). El command/DTO de entrada debe tiparse de forma estricta (sin campos opcionales de categoría) para que enviar esos campos por error sea rechazado por TypeScript o por el esquema de validación HTTP, en vez de ignorarse en silencio.
 
 ---

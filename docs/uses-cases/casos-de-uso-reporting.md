@@ -169,6 +169,7 @@ Reaccionan a los eventos de `Financial Tracking`:
 - `ItemAmountChanged`: ajusta la diferencia del importe.
 - `ItemDeleted`: resta el importe del medio correspondiente.
 - `ItemPaymentMethodChanged`: resta del medio anterior y suma al nuevo.
+- `ItemOccurredOnChanged`: si cambia el mes, resta del período anterior y registra en el nuevo.
 
 El agregado usa la clave natural `(familyId, paymentMethodId, period)` y conserva la moneda.
 
@@ -231,6 +232,21 @@ Reaccionan a los eventos de `Financial Tracking`, actualizando `CategoryPeriodAg
 
 ---
 
+### 10. OnItemOccurredOnChangedHandler
+
+> Estado de implementación: implementado en
+> `src/contexts/reporting/application/event-handlers/on-item-occurred-on-changed.event-handler.ts`
+> (por categoría) y `on-item-occurred-on-changed-by-payment-method.event-handler.ts`, probados con
+> `tests/unit/contexts/reporting/item-date-change.flow.test.ts`.
+
+- **Se dispara con**: `ItemOccurredOnChanged`.
+- **Flujo principal**: si la fecha anterior y la nueva caen en el mismo período
+  (`REPORTING_TIMEZONE`), no hace nada. Si no, resta el movimiento del agregado del período
+  anterior (y decrementa `itemCount`) y lo registra en el del nuevo, creándolo si hace falta.
+- **Datos anteriores a este handler**: ver `docs/recalculo-acumulados-reporting.md`.
+
+---
+
 ## Resumen de errores nuevos a definir
 
 | Error | Casos de uso donde aparece | ¿Ya existe? |
@@ -242,5 +258,5 @@ Nótese que `Reporting` es el contexto con **menos errores propios** de todos lo
 
 ## Pendientes y decisiones abiertas
 
-1. **Reconstrucción histórica**: no se realiza backfill desde `financial_items`. Después de un reset de la base de datos, `category_period_aggregates` comienza vacío y se pobla únicamente mediante eventos nuevos. `CategoryPeriodAggregate.reconstitute` solo hidrata filas del propio read model cuando el repositorio las lee; no recalcula históricos.
+1. **Reconstrucción histórica**: la aplicación no realiza backfill desde `financial_items` (hay un recálculo manual en `docs/recalculo-acumulados-reporting.md`). Después de un reset de la base de datos, `category_period_aggregates` comienza vacío y se pobla únicamente mediante eventos nuevos. `CategoryPeriodAggregate.reconstitute` solo hidrata filas del propio read model cuando el repositorio las lee; no recalcula históricos.
 2. **Insights y recomendaciones** (`AI Assistance`, sección 10.5 de la especificación original): `GetPeriodComparison` provee el cálculo numérico que alimentaría un insight como *"tus gastos en restaurantes subieron 35%"*, pero la generación del insight en sí (decidir qué comparaciones son "interesantes" de mostrar, redactarlas en lenguaje natural) vive en `AI Assistance`, no aquí — falta definir el contrato entre ambos contextos para ese flujo.

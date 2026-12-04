@@ -7,6 +7,8 @@ import { InMemoryFamilyRepository } from "../../src/contexts/family-access/infra
 import { InMemoryInvitationRepository } from "../../src/contexts/family-access/infrastructure/persistence/in-memory-invitation.repository.js";
 import { InMemoryNotificationRepository } from "../../src/contexts/family-access/infrastructure/persistence/in-memory-notification.repository.js";
 import { GetCategoriesQuery } from "../../src/contexts/financial-tracking/application/queries/get-categories.query.js";
+import { GetFinancialItemsQuery } from "../../src/contexts/financial-tracking/application/queries/get-financial-items.query.js";
+import { GetPaymentMethodsQuery } from "../../src/contexts/financial-tracking/application/queries/get-payment-methods.query.js";
 import { InMemoryCategoryRepository } from "../../src/contexts/financial-tracking/infrastructure/persistence/in-memory-category.repository.js";
 import { InMemoryFinancialItemRepository } from "../../src/contexts/financial-tracking/infrastructure/persistence/in-memory-financial-item.repository.js";
 import { InMemoryPaymentMethodRepository } from "../../src/contexts/financial-tracking/infrastructure/persistence/in-memory-payment-method.repository.js";
@@ -17,6 +19,8 @@ import {
   verifyPassword,
 } from "../../src/contexts/identity/infrastructure/password-hasher.js";
 import { InMemoryUserRepository } from "../../src/contexts/identity/infrastructure/persistence/in-memory-user.repository.js";
+import { InMemoryCategoryPeriodAggregateRepository } from "../../src/contexts/reporting/infrastructure/persistence/in-memory-category-period-aggregate.repository.js";
+import { InMemoryPaymentMethodPeriodAggregateRepository } from "../../src/contexts/reporting/infrastructure/persistence/in-memory-payment-method-period-aggregate.repository.js";
 import { buildApp } from "../../src/platform/app.js";
 import { JwtService } from "../../src/platform/auth/jwt.js";
 import { InMemoryRefreshTokenRepository } from "../../src/platform/auth/persistence/in-memory-refresh-token.repository.js";
@@ -35,6 +39,7 @@ async function buildInMemoryApp() {
   const categoryRepository = new InMemoryCategoryRepository();
   const financialItemRepository = new InMemoryFinancialItemRepository();
   const budgetRepository = new InMemoryBudgetRepository();
+  const paymentMethodRepository = new InMemoryPaymentMethodRepository();
   const jwtService = new JwtService(new TextEncoder().encode("in-memory-test-secret"));
   const app = buildApp({
     jwtService,
@@ -64,8 +69,16 @@ async function buildInMemoryApp() {
     financialTracking: {
       categoryRepository,
       financialItemRepository,
-      paymentMethodRepository: new InMemoryPaymentMethodRepository(),
+      paymentMethodRepository,
       preferenceRepository: new InMemoryUserPaymentMethodPreferenceRepository(),
+      eventBus,
+    },
+    reporting: {
+      aggregateRepository: new InMemoryCategoryPeriodAggregateRepository(),
+      paymentMethodAggregateRepository: new InMemoryPaymentMethodPeriodAggregateRepository(),
+      getPaymentMethodsQuery: new GetPaymentMethodsQuery(paymentMethodRepository),
+      getCategoriesQuery: new GetCategoriesQuery(categoryRepository),
+      getFinancialItemsQuery: new GetFinancialItemsQuery(financialItemRepository),
       eventBus,
     },
     budgeting: {
