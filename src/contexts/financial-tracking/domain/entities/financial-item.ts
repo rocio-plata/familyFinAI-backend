@@ -7,6 +7,7 @@ import { FamilyId } from "../../../family-access/domain/value-objects/family-id.
 import { UserId } from "../../../family-access/domain/value-objects/user-id.js";
 import { CannotReclassifyAcrossTypesError } from "../errors/cannot-reclassify-across-types.error.js";
 import { ItemAmountChanged } from "../events/item-amount-changed.event.js";
+import { ItemOccurredOnChanged } from "../events/item-occurred-on-changed.event.js";
 import { ItemPaymentMethodChanged } from "../events/item-payment-method-changed.event.js";
 import { ItemReclassified } from "../events/item-reclassified.event.js";
 import { ItemRecorded } from "../events/item-recorded.event.js";
@@ -208,7 +209,22 @@ class FinancialItem {
   }
 
   updateOccurredOn(newDate: TransactionDate): void {
+    const previousOccurredOn = this._occurredOn;
+    if (previousOccurredOn.equals(newDate)) return;
     this._occurredOn = newDate;
+    this.domainEvents.push(
+      new ItemOccurredOnChanged(
+        this.id,
+        this.familyId.toString(),
+        this.categoryAssignment.categoryId,
+        this.paymentMethodId,
+        this.amount.amount,
+        this.type,
+        previousOccurredOn.value,
+        newDate.value,
+        this.amount.currency.toString(),
+      ),
+    );
   }
 
   updateTitle(newTitle: Title): void {

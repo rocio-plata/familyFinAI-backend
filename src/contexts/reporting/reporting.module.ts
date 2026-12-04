@@ -8,6 +8,7 @@ import type { GetFinancialItemsQuery } from "../financial-tracking/application/q
 import type { GetPaymentMethodsQuery } from "../financial-tracking/application/queries/get-payment-methods.query.js";
 import type { ItemAmountChanged } from "../financial-tracking/domain/events/item-amount-changed.event.js";
 import type { ItemDeleted } from "../financial-tracking/domain/events/item-deleted.event.js";
+import type { ItemOccurredOnChanged } from "../financial-tracking/domain/events/item-occurred-on-changed.event.js";
 import type { ItemPaymentMethodChanged } from "../financial-tracking/domain/events/item-payment-method-changed.event.js";
 import type { ItemReclassified } from "../financial-tracking/domain/events/item-reclassified.event.js";
 import type { ItemRecorded } from "../financial-tracking/domain/events/item-recorded.event.js";
@@ -15,6 +16,8 @@ import { OnItemAmountChangedEventHandler } from "./application/event-handlers/on
 import { OnItemAmountChangedByPaymentMethodEventHandler } from "./application/event-handlers/on-item-amount-changed-by-payment-method.event-handler.js";
 import { OnItemDeletedEventHandler } from "./application/event-handlers/on-item-deleted.event-handler.js";
 import { OnItemDeletedByPaymentMethodEventHandler } from "./application/event-handlers/on-item-deleted-by-payment-method.event-handler.js";
+import { OnItemOccurredOnChangedEventHandler } from "./application/event-handlers/on-item-occurred-on-changed.event-handler.js";
+import { OnItemOccurredOnChangedByPaymentMethodEventHandler } from "./application/event-handlers/on-item-occurred-on-changed-by-payment-method.event-handler.js";
 import { OnItemPaymentMethodChangedEventHandler } from "./application/event-handlers/on-item-payment-method-changed.event-handler.js";
 import { OnItemReclassifiedEventHandler } from "./application/event-handlers/on-item-reclassified.event-handler.js";
 import { OnItemRecordedEventHandler } from "./application/event-handlers/on-item-recorded.event-handler.js";
@@ -85,6 +88,20 @@ function buildReportingModule(
   );
   const paymentMethodChangedHandler = new OnItemPaymentMethodChangedEventHandler(
     deps.paymentMethodAggregateRepository,
+  );
+  const occurredOnChangedHandler = new OnItemOccurredOnChangedEventHandler(
+    deps.aggregateRepository,
+  );
+  const paymentOccurredOnChangedHandler = new OnItemOccurredOnChangedByPaymentMethodEventHandler(
+    deps.paymentMethodAggregateRepository,
+  );
+  deps.eventBus.subscribe<ItemOccurredOnChanged>(
+    "financial-tracking.item-occurred-on-changed",
+    (event) => occurredOnChangedHandler.handle(event),
+  );
+  deps.eventBus.subscribe<ItemOccurredOnChanged>(
+    "financial-tracking.item-occurred-on-changed",
+    (event) => paymentOccurredOnChangedHandler.handle(event),
   );
   deps.eventBus.subscribe<ItemRecorded>("financial-tracking.item-recorded", (event) =>
     recordedHandler.handle(event),

@@ -4,6 +4,7 @@ import { FamilyId } from "../../../../../../src/contexts/family-access/domain/va
 import { UserId } from "../../../../../../src/contexts/family-access/domain/value-objects/user-id.js";
 import { FinancialItem } from "../../../../../../src/contexts/financial-tracking/domain/entities/financial-item.js";
 import { CannotReclassifyAcrossTypesError } from "../../../../../../src/contexts/financial-tracking/domain/errors/cannot-reclassify-across-types.error.js";
+import { ItemOccurredOnChanged } from "../../../../../../src/contexts/financial-tracking/domain/events/item-occurred-on-changed.event.js";
 import { CategoryAssignment } from "../../../../../../src/contexts/financial-tracking/domain/value-objects/category-assignment.js";
 import { CategoryId } from "../../../../../../src/contexts/financial-tracking/domain/value-objects/category-id.js";
 import { FinancialItemType } from "../../../../../../src/contexts/financial-tracking/domain/value-objects/financial-item-type.js";
@@ -64,6 +65,31 @@ describe("FinancialItem", () => {
       const before = new Date();
       const item = FinancialItem.create(makeProps(), FinancialItemType.Expense);
       assert.ok(item.createdAt >= before);
+    });
+  });
+
+  describe("updateOccurredOn()", () => {
+    it("dispara ItemOccurredOnChanged con la fecha anterior y la nueva", () => {
+      const item = FinancialItem.create(makeProps(), FinancialItemType.Expense);
+      item.pullDomainEvents();
+      const newDate = new Date(yesterday.getTime() - 86_400_000);
+
+      item.updateOccurredOn(TransactionDate.of(newDate));
+
+      const [event] = item.pullDomainEvents();
+      assert.ok(event instanceof ItemOccurredOnChanged);
+      assert.equal(event.previousOccurredOn, yesterday);
+      assert.equal(event.occurredOn, newDate);
+      assert.equal(event.amount, 10_000);
+    });
+
+    it("no dispara eventos si la fecha no cambia", () => {
+      const item = FinancialItem.create(makeProps(), FinancialItemType.Expense);
+      item.pullDomainEvents();
+
+      item.updateOccurredOn(TransactionDate.of(new Date(yesterday)));
+
+      assert.deepEqual(item.pullDomainEvents(), []);
     });
   });
 

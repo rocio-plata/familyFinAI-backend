@@ -215,7 +215,7 @@ El backend sigue **Domain-Driven Design (DDD)** con **arquitectura hexagonal** (
 #### Principales eventos publicados
 
 - `Family & Access`: `FamilyCreated`, `MemberInvited`, `InvitationAccepted`, `MemberRemoved`, `MemberRoleChanged`
-- `Financial Tracking`: `ItemRecorded`, `ItemAmountChanged`, `ItemReclassified`, `ItemDeleted`, `ItemPaymentMethodChanged`, `CategoryDeprecated`, `TagDeprecated`
+- `Financial Tracking`: `ItemRecorded`, `ItemAmountChanged`, `ItemReclassified`, `ItemDeleted`, `ItemPaymentMethodChanged`, `ItemOccurredOnChanged`, `CategoryDeprecated`, `TagDeprecated`
 - `Budgeting`: `BudgetCreated`
 - `AI Assistance`: `SuggestionGenerated`, `SuggestionConfirmed`, `SuggestionDiscarded`, `MerchantCategoryLearned`
 
