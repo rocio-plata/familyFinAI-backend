@@ -2,6 +2,7 @@
 import type { FastifyInstance, preHandlerHookHandler } from "fastify";
 import { requireFamilyMembership } from "../../platform/auth/require-family-membership.middleware.js";
 import type { EventBus } from "../../platform/events/event-bus.js";
+import type { GetFamilyDefaultCurrencyQuery } from "../family-access/application/queries/get-family-default-currency.query.js";
 import type { GetFamilyMembershipQuery } from "../family-access/application/queries/get-family-membership.query.js";
 import { FamilyId } from "../family-access/domain/value-objects/family-id.js";
 import type { CreateFinancialItemUseCase } from "../financial-tracking/application/commands/create-financial-item.usecase.js";
@@ -11,14 +12,18 @@ import { DiscardSuggestionUseCase } from "./application/commands/discard-suggest
 import { ParseNaturalLanguageExpenseUseCase } from "./application/commands/parse-natural-language-expense.usecase.js";
 import { ScanReceiptUseCase } from "./application/commands/scan-receipt.usecase.js";
 import { GetPendingSuggestionsQuery } from "./application/queries/get-pending-suggestions.query.js";
-import { AiUsagePolicy } from "./application/services/ai-usage-policy.js";
+import { AI_USAGE_TIMEZONE, AiUsagePolicy } from "./application/services/ai-usage-policy.js";
 import type { CategoryLookupPort } from "./domain/ports/category-lookup.port.js";
+import type { NaturalLanguageParserPort } from "./domain/ports/natural-language-parser.port.js";
 import type { AiUsageRepository } from "./domain/repositories/ai-usage.repository.js";
 import type { MerchantCategoryHistoryRepository } from "./domain/repositories/merchant-category-history.repository.js";
 import type { SuggestionRepository } from "./domain/repositories/suggestion.repository.js";
+import { FinancialTrackingExpenseParsingCatalog } from "./infrastructure/adapters/financial-tracking-expense-parsing-catalog.adapter.js";
 import { registerAiAssistanceRoutes } from "./infrastructure/http/ai-assistance.routes.js";
 import { FakeNaturalLanguageParser } from "./infrastructure/providers/fake-natural-language-parser.adapter.js";
 import { FakeReceiptScanner } from "./infrastructure/providers/fake-receipt-scanner.adapter.js";
+import type { LlmClient } from "./infrastructure/providers/llm/llm-client.js";
+import { LlmNaturalLanguageParser } from "./infrastructure/providers/llm-natural-language-parser.adapter.js";
 
 interface AiAssistanceModuleDependencies {
   suggestionRepository: SuggestionRepository;
@@ -26,8 +31,11 @@ interface AiAssistanceModuleDependencies {
   eventBus: EventBus;
   getCategoriesQuery: GetCategoriesQuery;
   getFamilyMembershipQuery: GetFamilyMembershipQuery;
+  getFamilyDefaultCurrencyQuery: GetFamilyDefaultCurrencyQuery;
   createFinancialItemUseCase: CreateFinancialItemUseCase;
   aiUsageRepository?: AiUsageRepository;
+  /** Sin cliente se usan los adaptadores deterministas (`AI_PROVIDER=fake`). */
+  llmClient?: LlmClient | undefined;
 }
 
 interface AiAssistanceModule {
@@ -54,7 +62,7 @@ class FinancialTrackingCategoryLookup implements CategoryLookupPort {
 }
 
 function buildAiAssistanceModule(deps: AiAssistanceModuleDependencies): AiAssistanceModule {
-  const parser = new FakeNaturalLanguageParser();
+  const parser = buildNaturalLanguageParser(deps);
   const scanner = new FakeReceiptScanner();
   const categoryLookup = new FinancialTrackingCategoryLookup(deps.getCategoriesQuery);
   const usagePolicy = deps.aiUsageRepository
@@ -101,6 +109,17 @@ function buildAiAssistanceModule(deps: AiAssistanceModuleDependencies): AiAssist
       });
     },
   };
+}
+
+function buildNaturalLanguageParser(
+  deps: AiAssistanceModuleDependencies,
+): NaturalLanguageParserPort {
+  if (!deps.llmClient) return new FakeNaturalLanguageParser();
+  const catalog = new FinancialTrackingExpenseParsingCatalog(
+    deps.getCategoriesQuery,
+    deps.getFamilyDefaultCurrencyQuery,
+  );
+  return new LlmNaturalLanguageParser(deps.llmClient, catalog, { timeZone: AI_USAGE_TIMEZONE });
 }
 
 export type { AiAssistanceModule, AiAssistanceModuleDependencies };

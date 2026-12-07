@@ -1244,6 +1244,9 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Suggestion' }
+        '400': { description: HTTP.INVALID_REQUEST_BODY o AI_ASSISTANCE.UNPARSEABLE_TEXT }
+        '429': { description: AI.USAGE_LIMIT_EXCEEDED }
+        '503': { description: AI_ASSISTANCE.PROVIDER_UNAVAILABLE (proveedor de IA caido, lento o limitando; reintentable) }
 
   /families/{familyId}/suggestions/receipt:
     post:

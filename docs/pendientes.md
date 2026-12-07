@@ -32,11 +32,15 @@ Este documento reúne la situación real del repositorio y clasifica cada punto 
 - [x] Rutas HTTP de texto, recibos multipart, confirmación y descarte, con autenticación y membresía familiar.
 - [x] Persistencia Drizzle/in-memory, migración `0008_cynical_kabuki.sql` y composición en `buildAiAssistanceModule()`.
 - [x] Tests unitarios HTTP/dominio y tests de integración de los repositorios AI Assistance.
+- [x] Proveedor real para texto: `GroqLlmClient` + `LlmNaturalLanguageParser`, elegido con `AI_PROVIDER=groq` y `GROQ_API_KEY`. `AI_ASSISTANCE.PROVIDER_UNAVAILABLE` responde 503 (antes 400 por defecto).
 
 #### Pendiente
 
 - [ ] `AskFinancialQuestion`: definir la traducción de pregunta libre a consultas estructuradas de Reporting.
 - [ ] `GenerateInsights`: decidir entre plantillas determinísticas e IA real para el MVP.
+- [ ] Medir la calidad del parser con Groq sobre textos reales y fijar el modelo (`GROQ_MODEL`).
+- [ ] Proveedor real para `ScanReceipt` (sigue con `FakeReceiptScanner`).
+- [ ] Informar en la app que el texto de una sugerencia se envía a un proveedor externo cuando `AI_PROVIDER=groq`.
 - [x] Rate limiting de uso de IA: `AiUsagePolicy` (30 sugerencias diarias por usuario, `AI_DAILY_LIMIT`/`AI_USAGE_TIMEZONE`), `GET /families/:familyId/ai-usage` y `AI.USAGE_LIMIT_EXCEEDED` (429).
 
 ### Pendiente

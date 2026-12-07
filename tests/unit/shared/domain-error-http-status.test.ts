@@ -37,6 +37,10 @@ describe("resolveHttpStatus", () => {
     assert.equal(resolveHttpStatus({ code: "IDENTITY.INVALID_CREDENTIALS" }), 401);
   });
 
+  test("el proveedor de IA no disponible devuelve 503", () => {
+    assert.equal(resolveHttpStatus({ code: "AI_ASSISTANCE.PROVIDER_UNAVAILABLE" }), 503);
+  });
+
   test("cualquier otro error de dominio devuelve 400 por defecto", () => {
     assert.equal(resolveHttpStatus({ code: "SHARED.INVALID_AMOUNT" }), 400);
     assert.equal(resolveHttpStatus({ code: "FAMILY_ACCESS.CANNOT_REMOVE_LAST_OWNER" }), 400);

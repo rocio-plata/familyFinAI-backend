@@ -7,6 +7,8 @@ function registerErrorHandler(app: FastifyInstance): void {
   app.setErrorHandler((error: FastifyError | DomainError, request, reply) => {
     if (error instanceof DomainError) {
       const status = resolveHttpStatus(error);
+      // un 5xx de dominio (p. ej. proveedor de IA caído) es operativo: debe quedar en el log
+      if (status >= 500) request.log.warn({ err: error }, error.message);
       return reply.code(status).send({
         error: error.code,
         message: error.message,
