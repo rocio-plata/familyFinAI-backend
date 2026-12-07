@@ -29,6 +29,15 @@ const PROVIDERS = {
     // gpt-oss razona con `medium` por defecto: de 6 a 23 s por petición en la primera prueba
     defaultReasoningEffort: (model) => (model.startsWith("openai/gpt-oss") ? "low" : undefined),
   },
+  gemini: {
+    envPrefix: "GEMINI",
+    // gemini-2.5-flash está deprecado (Google lo redirige a este); flash-lite es el más rápido
+    defaultModel: "gemini-3.5-flash-lite",
+    // `thinkingLevel` solo existe desde Gemini 3 (los 2.x responden error). Los flash-lite ya
+    // razonan lo mínimo por defecto; `low` es el nivel común a todos los demás.
+    defaultReasoningEffort: (model) =>
+      /^gemini-([3-9]|\d{2,})/.test(model) && !model.includes("flash-lite") ? "low" : undefined,
+  },
 } satisfies Record<string, ProviderDefinition>;
 
 type AiProviderName = keyof typeof PROVIDERS;
