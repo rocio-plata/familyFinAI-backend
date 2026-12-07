@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { createLlmClient } from "../../../../../src/contexts/ai-assistance/infrastructure/providers/llm/create-llm-client.js";
+import { GeminiLlmClient } from "../../../../../src/contexts/ai-assistance/infrastructure/providers/llm/gemini-llm-client.js";
 import { GroqLlmClient } from "../../../../../src/contexts/ai-assistance/infrastructure/providers/llm/groq-llm-client.js";
 
 describe("createLlmClient", () => {
@@ -19,6 +20,19 @@ describe("createLlmClient", () => {
     });
 
     assert(client instanceof GroqLlmClient);
+    assert.equal(client.reasoningEffort, "low");
+  });
+
+  test("con el proveedor gemini crea su cliente con el modelo y el razonamiento resueltos", () => {
+    const client = createLlmClient({
+      provider: "gemini",
+      apiKey: "k",
+      model: "gemini-3.6-flash",
+      reasoningEffort: "low",
+      timeoutMs: undefined,
+    });
+
+    assert(client instanceof GeminiLlmClient);
     assert.equal(client.reasoningEffort, "low");
   });
 });

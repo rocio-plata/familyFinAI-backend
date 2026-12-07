@@ -58,6 +58,55 @@ describe("resolveAiProviderConfig", () => {
     assert.equal(config?.model, "openai/gpt-oss-20b");
   });
 
+  test("resuelve gemini desde sus propias variables", () => {
+    const config = resolveAiProviderConfig({
+      AI_PROVIDER: "gemini",
+      GEMINI_API_KEY: "k",
+      GEMINI_MODEL: "gemini-3.6-flash",
+      GEMINI_REASONING_EFFORT: "medium",
+      GEMINI_TIMEOUT_MS: "9000",
+      GROQ_MODEL: "openai/gpt-oss-20b",
+    });
+
+    assert.deepEqual(config, {
+      provider: "gemini",
+      apiKey: "k",
+      model: "gemini-3.6-flash",
+      reasoningEffort: "medium",
+      timeoutMs: 9000,
+    });
+  });
+
+  test("gemini usa flash-lite por defecto con su razonamiento propio", () => {
+    const config = resolveAiProviderConfig({ AI_PROVIDER: "gemini", GEMINI_API_KEY: "k" });
+
+    assert.equal(config?.model, "gemini-3.5-flash-lite");
+    assert.equal(config?.reasoningEffort, undefined);
+  });
+
+  test("gemini pone razonamiento bajo por defecto en los modelos 3 o posteriores no lite", () => {
+    const resolve = (model: string) =>
+      resolveAiProviderConfig({ AI_PROVIDER: "gemini", GEMINI_API_KEY: "k", GEMINI_MODEL: model })
+        ?.reasoningEffort;
+
+    assert.equal(resolve("gemini-3.6-flash"), "low");
+    assert.equal(resolve("gemini-4-hydrogen"), "low");
+    assert.equal(resolve("gemini-3.1-flash-lite"), undefined);
+    // los modelos 2.x responden error a thinkingLevel
+    assert.equal(resolve("gemini-2.5-flash-lite"), undefined);
+  });
+
+  test("falla al arrancar si falta GEMINI_API_KEY con AI_PROVIDER=gemini", () => {
+    assert.throws(
+      () => resolveAiProviderConfig({ AI_PROVIDER: "gemini", GROQ_API_KEY: "k" }),
+      /GEMINI_API_KEY/,
+    );
+  });
+
+  test("el error de un proveedor desconocido enumera los válidos", () => {
+    assert.throws(() => resolveAiProviderConfig({ AI_PROVIDER: "openai" }), /"gemini"/);
+  });
+
   test("falla al arrancar si se definen a mano AI_MODEL o AI_REASONING_EFFORT", () => {
     for (const name of ["AI_MODEL", "AI_REASONING_EFFORT"]) {
       assert.throws(
