@@ -6,6 +6,11 @@ import { DrizzleSuggestionRepository } from "../contexts/ai-assistance/infrastru
 import { InMemoryAiUsageRepository } from "../contexts/ai-assistance/infrastructure/persistence/in-memory-ai-usage.repository.js";
 import { InMemoryMerchantCategoryHistoryRepository } from "../contexts/ai-assistance/infrastructure/persistence/in-memory-merchant-category-history.repository.js";
 import { InMemorySuggestionRepository } from "../contexts/ai-assistance/infrastructure/persistence/in-memory-suggestion.repository.js";
+import {
+  describeAiProviderConfig,
+  resolveAiProviderConfig,
+} from "../contexts/ai-assistance/infrastructure/providers/llm/ai-provider-config.js";
+import { createLlmClient } from "../contexts/ai-assistance/infrastructure/providers/llm/create-llm-client.js";
 import { DrizzleBudgetRepository } from "../contexts/budgeting/infrastructure/persistence/drizzle-budget.repository.js";
 import { InMemoryBudgetRepository } from "../contexts/budgeting/infrastructure/persistence/in-memory-budget.repository.js";
 import { FamilyFinancialActivityAdapter } from "../contexts/family-access/infrastructure/adapters/family-financial-activity.adapter.js";
@@ -55,6 +60,10 @@ const usePostgres = persistenceMode === "postgres";
 if (usePostgres && !process.env.DATABASE_URL) {
   throw new Error("DATABASE_URL es obligatoria cuando PERSISTENCE_MODE=postgres");
 }
+
+// lanza al arrancar si la configuración del proveedor es incompleta: nunca se vuelve al fake en silencio
+const aiProviderConfig = resolveAiProviderConfig(process.env);
+const llmClient = createLlmClient(aiProviderConfig);
 
 const jwtSecret = process.env.JWT_SECRET ?? "dev-only-insecure-secret";
 // default "info"; en local exporta LOG_LEVEL=debug para ver, por ej., el token que llega en authenticate
@@ -156,6 +165,7 @@ const app = buildApp({
     merchantCategoryHistoryRepository,
     eventBus,
     aiUsageRepository,
+    llmClient,
   },
 });
 
@@ -163,6 +173,7 @@ const start = async () => {
   try {
     const port = Number(process.env.PORT ?? 3000);
 
+    app.log.info(`IA: ${describeAiProviderConfig(aiProviderConfig)}`);
     await app.listen({
       port,
       host: "0.0.0.0",

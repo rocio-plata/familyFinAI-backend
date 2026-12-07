@@ -41,7 +41,11 @@ interface AppDependencies {
   budgeting?: BudgetingModuleDependencies;
   aiAssistance?: Pick<
     AiAssistanceModuleDependencies,
-    "suggestionRepository" | "merchantCategoryHistoryRepository" | "eventBus" | "aiUsageRepository"
+    | "suggestionRepository"
+    | "merchantCategoryHistoryRepository"
+    | "eventBus"
+    | "aiUsageRepository"
+    | "llmClient"
   >;
   logLevel?: string;
 }
@@ -89,6 +93,7 @@ function buildApp(dependencies: AppDependencies): FastifyInstance {
           ...dependencies.aiAssistance,
           getCategoriesQuery: financialTrackingModule.useCases.getCategories,
           getFamilyMembershipQuery: familyAccessModule.useCases.getFamilyMembership,
+          getFamilyDefaultCurrencyQuery: familyAccessModule.useCases.getFamilyDefaultCurrency,
           createFinancialItemUseCase: financialTrackingModule.useCases.createFinancialItem,
         })
       : null;
