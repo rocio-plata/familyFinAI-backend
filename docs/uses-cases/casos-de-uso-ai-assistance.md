@@ -28,7 +28,7 @@ Interpreta un texto libre del usuario y genera una sugerencia de gasto/ingreso.
 - **Entrada**: `familyId`, `requestedBy` (UserId), `rawText`.
 - **Flujo principal**:
   1. Se invoca `NaturalLanguageParserPort.parse(rawText, familyContext)`.
-  2. El adaptador configurado (actualmente `FakeNaturalLanguageParser`; en el futuro podría ser un proveedor real) traduce la respuesta a los Value Objects del dominio (`Money`, `TransactionDate`, etc.), intentando resolver `categoryId`/`tagId` según el texto detectado.
+  2. El adaptador configurado traduce la respuesta a los Value Objects del dominio (`Money`, `TransactionDate`, etc.), intentando resolver `categoryId` según el texto detectado. Con `AI_PROVIDER=fake` (predeterminado) es `FakeNaturalLanguageParser`; con `AI_PROVIDER=groq` es `LlmNaturalLanguageParser` sobre `GroqLlmClient` (ver abajo).
   3. Se construye un `ExpenseSuggestion` en estado `Pending` con el resultado, incluyendo su `ConfidenceScore`.
   4. Se persiste vía `SuggestionRepository.save()`.
   5. Se devuelve la sugerencia al usuario para su revisión — **no** se crea ningún `FinancialItem` todavía.
@@ -36,6 +36,12 @@ Interpreta un texto libre del usuario y genera una sugerencia de gasto/ingreso.
 - **Eventos disparados**: `SuggestionGenerated`.
 
 **Estado de implementación**: implementado en `ParseNaturalLanguageExpenseUseCase`. Recibe `FamilyId`, `UserId` y texto libre, delega en `NaturalLanguageParserPort`, persiste mediante `SuggestionRepository` y publica los eventos pendientes mediante `EventBus`. El adaptador fake determinista está disponible para desarrollo y tests.
+
+**Proveedor real (Groq)**: `LlmNaturalLanguageParser` implementa `NaturalLanguageParserPort` sobre `LlmClient`, una interfaz de infraestructura independiente del proveedor (`infrastructure/providers/llm/`); `GroqLlmClient` la implementa con `fetch` nativo contra la API compatible con OpenAI de Groq, sin SDK, con salida estructurada estricta (`json_schema`) y timeout (`GROQ_TIMEOUT_MS`, 15 s por defecto). El proveedor se elige con `AI_PROVIDER` (`fake` o `groq`) en `createLlmClientFromEnv`; con `groq` sin `GROQ_API_KEY` el servidor no arranca (no hay vuelta silenciosa al fake).
+- **Datos enviados al proveedor**: solo el texto escrito, la fecha local de hoy (`AI_USAGE_TIMEZONE`), la moneda de la familia y los nombres de sus categorías activas por tipo. Nunca ids, correos ni historial.
+- **Validación (ACL)**: la respuesta se valida antes de crear los VOs. El monto llega como texto decimal en unidades de la moneda y se convierte a la unidad menor sin `Number` de punto flotante; más decimales de los que admite la moneda, cero, negativo, ausente o un JSON con otra forma dan `UnparseableTextError`. La categoría se resuelve por nombre exacto (sin distinguir mayúsculas) entre las activas del mismo tipo; si no existe queda `null`. Hoy usa el instante actual; un día pasado, las 12:00 UTC; una fecha ausente, inválida o futura, hoy. El título se recorta y se descarta si está vacío o supera 100 caracteres. La confianza es la que informa el modelo, limitada a 0–1 (autoinformada, poco fiable). `tagId` queda siempre `null`.
+- **Errores**: red, timeout, 429, 5xx o respuesta sin texto → `AIProviderUnavailableError` (503, con la causa en el log). Un rechazo por configuración (401, modelo inexistente, petición inválida) lanza `LlmRequestRejectedError`: 500 y queda en el log, sin la API key.
+- **Pendiente**: medir la calidad con textos reales (modismos chilenos, fechas relativas) y elegir el modelo definitivo; `ScanReceipt` sigue usando el adaptador fake.
 
 ---
 
@@ -145,7 +151,7 @@ Ninguno en este contexto — la actualización de `MerchantCategoryHistory` se r
 
 | Error | Código | Casos de uso donde aparece | Estado |
 |---|---|---|---|
-| `AIProviderUnavailableError` | `AI_ASSISTANCE.PROVIDER_UNAVAILABLE` | ParseNaturalLanguageExpense, ScanReceipt | ✅ implementado |
+| `AIProviderUnavailableError` | `AI_ASSISTANCE.PROVIDER_UNAVAILABLE` (503) | ParseNaturalLanguageExpense, ScanReceipt | ✅ implementado |
 | `UnparseableTextError` | `AI_ASSISTANCE.UNPARSEABLE_TEXT` | ParseNaturalLanguageExpense | ✅ implementado |
 | `UnreadableReceiptError` | `AI_ASSISTANCE.UNREADABLE_RECEIPT` | ScanReceipt | ✅ implementado |
 | `SuggestionNotFoundError` | `AI_ASSISTANCE.SUGGESTION_NOT_FOUND` | ConfirmSuggestion, DiscardSuggestion | ✅ implementado |

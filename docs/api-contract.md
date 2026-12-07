@@ -1301,6 +1301,8 @@ Procesa una descripción en lenguaje natural y extrae la sugerencia estructurada
     "rawInput": "Gasté 18500 en farmacia Ahumada hoy para los remedios"
   }
   ```
+- **Errores**: `400 AI_ASSISTANCE.UNPARSEABLE_TEXT` (sin monto reconocible), `429 AI.USAGE_LIMIT_EXCEEDED`, `503 AI_ASSISTANCE.PROVIDER_UNAVAILABLE` (el proveedor de IA no respondió a tiempo, limitó el uso o falló; se puede reintentar).
+- **Proveedor**: con `AI_PROVIDER=groq` el texto, la fecha de hoy, la moneda y los nombres de las categorías activas de la familia se envían a Groq; con `fake` (predeterminado) no sale nada del servidor.
 
 ---
 
