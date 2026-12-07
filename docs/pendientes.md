@@ -40,7 +40,7 @@ Este documento reúne la situación real del repositorio y clasifica cada punto 
 - [ ] `AskFinancialQuestion`: definir la traducción de pregunta libre a consultas estructuradas de Reporting.
 - [ ] `GenerateInsights`: decidir entre plantillas determinísticas e IA real para el MVP.
 - [ ] Medir la calidad del parser con Groq y con Gemini sobre textos reales, elegir el proveedor y fijar el modelo (`GROQ_MODEL` / `GEMINI_MODEL`).
-- [ ] Probar Gemini contra la API real: los tests usan dobles de `fetch` y la key de `x-goog-api-key`, el esquema en `responseJsonSchema` y `thinkingLevel` se tomaron de la documentación.
+- [x] Probar Gemini contra la API real (2026-12-07, `gemini-3.5-flash-lite`, razonamiento `low`): monto, fecha relativa ("ayer"), categoría y tipo correctos en 5 textos con modismos chilenos ("15 lucas", "23 mil", "1.250.000"); un texto sin datos financieros da `UNPARSEABLE_TEXT`. Latencia típica de 0,7 a 1,4 s (un pico de 5,6 s).
 - [ ] Proveedor real para `ScanReceipt` (sigue con `FakeReceiptScanner`).
 - [ ] Informar en la app que el texto de una sugerencia se envía a un proveedor externo cuando `AI_PROVIDER` es `groq` o `gemini`.
 - [x] Rate limiting de uso de IA: `AiUsagePolicy` (30 sugerencias diarias por usuario, `AI_DAILY_LIMIT`/`AI_USAGE_TIMEZONE`), `GET /families/:familyId/ai-usage` y `AI.USAGE_LIMIT_EXCEEDED` (429).
