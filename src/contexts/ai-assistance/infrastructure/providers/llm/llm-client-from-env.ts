@@ -9,6 +9,7 @@ type AiProviderEnv = {
   GROQ_API_KEY?: string;
   GROQ_MODEL?: string;
   GROQ_TIMEOUT_MS?: string;
+  GROQ_REASONING_EFFORT?: string;
 };
 
 /**
@@ -24,14 +25,21 @@ function createLlmClientFromEnv(env: AiProviderEnv): LlmClient | undefined {
   if (provider === "groq") {
     const apiKey = env.GROQ_API_KEY?.trim();
     if (!apiKey) throw new Error("GROQ_API_KEY es obligatoria cuando AI_PROVIDER=groq");
+    const model = env.GROQ_MODEL?.trim() || DEFAULT_GROQ_MODEL;
     return new GroqLlmClient({
       apiKey,
-      model: env.GROQ_MODEL?.trim() || DEFAULT_GROQ_MODEL,
+      model,
       timeoutMs: parseTimeout(env.GROQ_TIMEOUT_MS),
+      reasoningEffort: env.GROQ_REASONING_EFFORT?.trim() || defaultReasoningEffort(model),
     });
   }
 
   throw new Error(`AI_PROVIDER debe ser "fake" o "groq" (recibido: "${provider}")`);
+}
+
+/** gpt-oss razona con esfuerzo `medium` por defecto: lento (varios segundos) para extraer un gasto. */
+function defaultReasoningEffort(model: string): string | undefined {
+  return model.startsWith("openai/gpt-oss") ? "low" : undefined;
 }
 
 function parseTimeout(raw: string | undefined): number | undefined {

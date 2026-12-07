@@ -18,20 +18,22 @@ import type { LlmClient, LlmJsonSchema } from "./llm/llm-client.js";
 
 const MAX_TITLE_LENGTH = 100;
 const MAX_COMPLETION_TOKENS = 1024;
+// La confianza que informa un modelo no es fiable: se deriva de lo que la app pudo resolver.
+const CONFIDENCE_WITH_CATEGORY = 0.8;
+const CONFIDENCE_WITHOUT_CATEGORY = 0.5;
 
 const RESPONSE_SCHEMA: LlmJsonSchema = {
   name: "expense_suggestion",
   schema: {
     type: "object",
     additionalProperties: false,
-    required: ["type", "amount", "date", "categoryName", "title", "confidence"],
+    required: ["type", "amount", "date", "categoryName", "title"],
     properties: {
       type: { type: "string", enum: [SuggestionType.Expense, SuggestionType.Income] },
       amount: { type: ["string", "null"] },
       date: { type: ["string", "null"] },
       categoryName: { type: ["string", "null"] },
       title: { type: ["string", "null"] },
-      confidence: { type: "number" },
     },
   },
 };
@@ -42,7 +44,6 @@ type ModelAnswer = {
   date: string | null;
   categoryName: string | null;
   title: string | null;
-  confidence: number;
 };
 
 type LlmNaturalLanguageParserOptions = {
@@ -86,6 +87,7 @@ class LlmNaturalLanguageParser implements NaturalLanguageParserPort {
     const answer = parseAnswer(completion.text);
     if (answer.amount === null) throw new UnparseableTextError();
     const minorUnits = toMinorUnits(answer.amount, currency.exponent);
+    const categoryId = resolveCategoryId(catalog, answer.type, answer.categoryName);
 
     return ExpenseSuggestion.create({
       familyId: context.familyId,
@@ -93,11 +95,13 @@ class LlmNaturalLanguageParser implements NaturalLanguageParserPort {
       rawInput: text,
       suggestedType: answer.type,
       suggestedAmount: Money.ofMinor(minorUnits, currency),
-      suggestedCategoryId: resolveCategoryId(catalog, answer.type, answer.categoryName),
+      suggestedCategoryId: categoryId,
       suggestedTagId: null,
       suggestedDate: TransactionDate.of(resolveDate(answer.date, today, now)),
       suggestedTitle: normalizeTitle(answer.title),
-      confidence: ConfidenceScore.create(Math.min(1, Math.max(0, answer.confidence))),
+      confidence: ConfidenceScore.create(
+        categoryId === null ? CONFIDENCE_WITHOUT_CATEGORY : CONFIDENCE_WITH_CATEGORY,
+      ),
     });
   }
 }
@@ -125,7 +129,6 @@ function buildSystemPrompt(today: string, currency: Currency, catalog: ExpensePa
       "null si el texto no la menciona.",
     `- categoryName: exactamente uno de estos nombres, del tipo elegido, o null si ninguno encaja: ${categories}`,
     "- title: una descripción breve (máx. 60 caracteres) de qué fue, sin el monto; null si no hay.",
-    "- confidence: entre 0 y 1, cuán seguro estás del monto y el tipo.",
   ].join("\n");
 }
 
@@ -149,9 +152,7 @@ function isModelAnswer(value: unknown): value is ModelAnswer {
     nullableString(answer.amount) &&
     nullableString(answer.date) &&
     nullableString(answer.categoryName) &&
-    nullableString(answer.title) &&
-    typeof answer.confidence === "number" &&
-    Number.isFinite(answer.confidence)
+    nullableString(answer.title)
   );
 }
 

@@ -41,7 +41,6 @@ function modelAnswer(overrides: Record<string, unknown> = {}) {
     date: null,
     categoryName: null,
     title: null,
-    confidence: 0.8,
     ...overrides,
   };
 }
@@ -197,12 +196,23 @@ describe("LlmNaturalLanguageParser", () => {
     assert.equal((await parser.parse("15 lucas", context)).suggestedTitle, null);
   });
 
-  test("limita la confianza informada por el modelo al rango 0 a 1", async () => {
-    llm.replyWithJson(modelAnswer({ confidence: 1.7 }));
-    assert.equal((await parser.parse("15 lucas", context)).confidence.value, 1);
+  test("no pide la confianza al modelo: la calcula según si encontró la categoría", async () => {
+    llm.replyWithJson(modelAnswer({ categoryName: "Supermercado" }));
+    assert.equal((await parser.parse("15 lucas en el súper", context)).confidence.value, 0.8);
 
-    llm.replyWithJson(modelAnswer({ confidence: -0.2 }));
-    assert.equal((await parser.parse("15 lucas", context)).confidence.value, 0);
+    llm.replyWithJson(modelAnswer({ categoryName: null }));
+    assert.equal((await parser.parse("15 lucas", context)).confidence.value, 0.5);
+
+    const schema = llm.requests[0]?.jsonSchema?.schema as { properties: Record<string, unknown> };
+    assert.equal("confidence" in schema.properties, false);
+  });
+
+  test("ignora campos de más en la respuesta del modelo", async () => {
+    llm.replyWithJson(modelAnswer({ confidence: "alta" }));
+
+    const suggestion = await parser.parse("15 lucas", context);
+
+    assert.equal(suggestion.suggestedAmount.minorUnits, 15000);
   });
 
   test("propaga que el proveedor no está disponible", async () => {

@@ -66,7 +66,6 @@ describe("buildAiAssistanceModule", () => {
       date: null,
       categoryName: "Supermercado",
       title: "Café",
-      confidence: 0.9,
     });
     const module = buildModule(llm);
 

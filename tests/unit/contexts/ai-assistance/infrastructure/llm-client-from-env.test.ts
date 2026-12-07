@@ -19,6 +19,28 @@ describe("createLlmClientFromEnv", () => {
     assert(client instanceof GroqLlmClient);
   });
 
+  test("usa razonamiento bajo por defecto con los modelos gpt-oss y respeta GROQ_REASONING_EFFORT", () => {
+    const defaults = createLlmClientFromEnv({ AI_PROVIDER: "groq", GROQ_API_KEY: "k" });
+    assert(defaults instanceof GroqLlmClient);
+    assert.equal(defaults.reasoningEffort, "low");
+
+    const otherModel = createLlmClientFromEnv({
+      AI_PROVIDER: "groq",
+      GROQ_API_KEY: "k",
+      GROQ_MODEL: "qwen/qwen3.8-27b",
+    });
+    assert(otherModel instanceof GroqLlmClient);
+    assert.equal(otherModel.reasoningEffort, undefined);
+
+    const explicit = createLlmClientFromEnv({
+      AI_PROVIDER: "groq",
+      GROQ_API_KEY: "k",
+      GROQ_REASONING_EFFORT: "medium",
+    });
+    assert(explicit instanceof GroqLlmClient);
+    assert.equal(explicit.reasoningEffort, "medium");
+  });
+
   test("con AI_PROVIDER=groq y sin key falla al arrancar", () => {
     assert.throws(() => createLlmClientFromEnv({ AI_PROVIDER: "groq" }), /GROQ_API_KEY/);
   });

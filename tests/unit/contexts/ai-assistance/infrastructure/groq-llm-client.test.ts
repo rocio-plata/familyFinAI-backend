@@ -118,6 +118,44 @@ describe("GroqLlmClient", () => {
     );
   });
 
+  test("un JSON generado fuera del esquema es un fallo del modelo, no de configuración", async () => {
+    fake.respondWith(400, {
+      error: {
+        message:
+          "Generated JSON does not match the expected schema. Please adjust your prompt. " +
+          "Error: jsonschema: '/confidence' does not validate with /properties/confidence/type",
+        type: "invalid_request_error",
+        code: "json_validate_failed",
+        failed_generation: '{"amount":"15000","nota":"texto del usuario"}',
+      },
+    });
+
+    await assert.rejects(
+      () => client.complete(request),
+      (error: unknown) => {
+        assert(error instanceof AIProviderUnavailableError);
+        assert.match(String(error.cause), /esquema/);
+        assert.doesNotMatch(String(error.cause), /texto del usuario/);
+        return true;
+      },
+    );
+  });
+
+  test("envía el esfuerzo de razonamiento cuando se configura", async () => {
+    client = new GroqLlmClient({
+      apiKey: "test-key",
+      model: "openai/gpt-oss-20b",
+      reasoningEffort: "low",
+      fetchFn: fake.fetch,
+    });
+    fake.respondWith(200, completion("hola"));
+
+    await client.complete(request);
+
+    const body = fake.requests[0]?.body as Record<string, unknown>;
+    assert.equal(body.reasoning_effort, "low");
+  });
+
   test("un 401 es un error de configuración, no un fallo pasajero", async () => {
     fake.respondWith(401, { error: { message: "Invalid API Key" } });
 
