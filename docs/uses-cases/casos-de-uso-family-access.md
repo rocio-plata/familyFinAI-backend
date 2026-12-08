@@ -32,12 +32,14 @@ Crea una nueva familia y establece al usuario creador como su primer `Owner`.
 - **Precondiciones**: el usuario está autenticado (`authenticate` ya pasó).
 - **Entrada**: `name` (nombre de la familia), `createdBy` (UserId, viene del token).
 - **Flujo principal**:
-  1. Se valida `name` como `FamilyName` (VO ya definido).
+  1. Se valida `name` como `FamilyName`: se recortan los espacios al inicio y al final y el
+     resultado debe tener entre 1 y 60 caracteres. No se exige unicidad.
   2. Se invoca `Family.create(name, createdBy)`.
   3. El creador queda como único `Member` con rol `Owner`.
   4. La moneda por defecto se fija en `Currency.default()` (CLP).
   5. Se persiste la familia vía `FamilyRepository.save()`.
-- **Errores posibles**: `InvalidFamilyNameError` (nombre vacío o excede longitud máxima).
+- **Errores posibles**: `InvalidFamilyNameError` (nombre vacío, solo espacios o de más de 60
+  caracteres después de recortar).
 - **Eventos disparados**: `FamilyCreated`.
 
 ---
@@ -70,12 +72,19 @@ El usuario invitado acepta la invitación y se convierte en miembro de la famili
 - **Precondiciones**: existe una `Invitation` con el id/token recibido.
 - **Entrada**: `invitationId` (o token de invitación), `acceptingUserId` (UserId del usuario autenticado que acepta).
 - **Flujo principal**:
-  1. Se busca la `Invitation` por su id.
-  2. Se invoca `invitation.accept(acceptingUserId)` — valida que esté `Pending` y no expirada.
-  3. Se dispara `InvitationAccepted` desde la propia `Invitation`.
-  4. Un event handler (`OnInvitationAcceptedHandler`, dentro del mismo contexto) escucha el evento y llama a `family.addMemberFromInvitation(invitation)` **en una transacción separada** (no se modifican dos agregados en la misma operación).
-  5. Se persisten ambos agregados (`Invitation` actualizada, `Family` con el nuevo `Member`).
-- **Errores posibles**: `InvitationNotPendingError`, `InvitationExpiredError`, `AlreadyMemberError` (el usuario ya es miembro: se rechaza antes de modificar la invitación).
+  1. Dentro de una transacción se busca la `Invitation` por su id y se comprueba que el email
+     del usuario autenticado sea el invitado.
+  2. Se carga la `Family` y se rechaza si el usuario ya es miembro.
+  3. Se invoca `invitation.accept(acceptingUserId)` — valida que esté `Pending` y no expirada —
+     y `family.addMemberFromInvitationData(...)`.
+  4. Se persisten ambos agregados (`Invitation` aceptada y `Family` con el nuevo `Member`) en la
+     misma transacción.
+  5. Tras el commit se publica `InvitationAccepted`. `Financial Tracking` lo usa para asignar el
+     medio de pago predeterminado inicial del nuevo miembro.
+- **Errores posibles**: `InvitationNotFoundError`, `InvitationNotForUserError` (403, el email no
+  coincide), `FamilyNotFoundError`, `InvitationNotPendingError`, `InvitationExpiredError`,
+  `AlreadyMemberError` (409, el usuario ya es miembro: se rechaza antes de modificar la
+  invitación, que sigue `PENDING`).
 - **Eventos disparados**: `InvitationAccepted`.
 
 ---
@@ -199,7 +208,7 @@ Lista todos los miembros de una familia, para pantallas de administración dentr
 |---|---|---|
 | `GetFamiliesForUserQuery` | `GET /me/families` | `familyId`, `name`, `role`, `defaultCurrency`, `memberCount`, ordenadas por `displayOrder` y luego por fecha de ingreso |
 | `GetMyPendingInvitationsQuery` | `GET /me/invitations` | Invitaciones `PENDING` no vencidas del email del usuario autenticado, con `familyName` e `invitedBy { userId, displayName }` |
-| `GetFamilyInvitationsQuery` | `GET /families/:familyId/invitations` | Invitaciones de la familia; `status=PENDING` (por defecto) o `ALL`; requiere `OWNER` |
+| `GetFamilyInvitationsQuery` | `GET /families/:familyId/invitations` | Invitaciones de la familia; `status=PENDING` (por defecto) o `ALL`; requiere `OWNER`. Las vencidas conservan `PENDING`: el cliente las distingue por `expiresAt` |
 | `GetFamilySettingsQuery` | `GET /families/:familyId/settings` | `defaultCurrency`, `currencyLocked`, `currencyLockReasons` |
 | `GetFamilyDefaultCurrencyQuery` | uso interno | Moneda familiar, usada por Financial Tracking y Budgeting para validar monedas |
 
