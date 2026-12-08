@@ -1,9 +1,8 @@
 // src/contexts/financial-tracking/application/commands/set-initial-payment-method-preference.usecase.ts
 import type { FamilyId } from "../../../family-access/domain/value-objects/family-id.js";
 import type { UserId } from "../../../family-access/domain/value-objects/user-id.js";
+import type { PaymentMethod } from "../../domain/entities/payment-method.js";
 import { UserPaymentMethodPreference } from "../../domain/entities/user-payment-method-preference.js";
-import { PaymentMethodNotActiveError } from "../../domain/errors/payment-method-not-active.error.js";
-import { PaymentMethodNotFoundError } from "../../domain/errors/payment-method-not-found.error.js";
 import type { PaymentMethodRepository } from "../../domain/repositories/payment-method.repository.js";
 import type { UserPaymentMethodPreferenceRepository } from "../../domain/repositories/user-payment-method-preference.repository.js";
 import { CategoryStatus } from "../../domain/value-objects/category-status.js";
@@ -27,19 +26,30 @@ class SetInitialPaymentMethodPreferenceUseCase {
     );
     if (existingPreference) return;
 
-    const cash = (await this.paymentMethodRepository.findByFamilyId(input.familyId)).find(
-      (paymentMethod) => paymentMethod.name.equals(PaymentMethodName.of("Efectivo")),
-    );
-    if (!cash) {
-      throw new PaymentMethodNotFoundError("Efectivo");
-    }
-    if (cash.status !== CategoryStatus.Active) {
-      throw new PaymentMethodNotActiveError(cash.id.toString());
-    }
+    const paymentMethods = await this.paymentMethodRepository.findByFamilyId(input.familyId);
+    const initialPaymentMethod = this.selectInitialPaymentMethod(paymentMethods);
+    if (!initialPaymentMethod) return;
 
     await this.preferenceRepository.save(
-      UserPaymentMethodPreference.create(input.userId, input.familyId, cash.id),
+      UserPaymentMethodPreference.create(input.userId, input.familyId, initialPaymentMethod.id),
     );
+  }
+
+  /**
+   * Prefiere "Efectivo"; si no existe o no está activo, usa el primer medio activo por nombre.
+   * Devuelve null si la familia no tiene medios activos.
+   */
+  private selectInitialPaymentMethod(paymentMethods: PaymentMethod[]): PaymentMethod | null {
+    const active = paymentMethods.filter(
+      (paymentMethod) => paymentMethod.status === CategoryStatus.Active,
+    );
+    const cash = active.find((paymentMethod) =>
+      paymentMethod.name.equals(PaymentMethodName.of("Efectivo")),
+    );
+    if (cash) return cash;
+
+    const [first] = active.sort((a, b) => a.name.toString().localeCompare(b.name.toString(), "es"));
+    return first ?? null;
   }
 }
 

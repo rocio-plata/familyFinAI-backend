@@ -311,11 +311,18 @@ Establece el medio de pago predeterminado inicial de un miembro dentro de una fa
 - **Entrada**: `userId`, `familyId`.
 - **Flujo principal**:
   1. Se busca una preferencia existente para `(userId, familyId)`.
-  2. Si no existe, se busca `Efectivo` dentro de la familia.
-  3. Se valida que `Efectivo` esté activo.
-  4. Se crea la preferencia apuntando al medio encontrado.
+  2. Si no existe, se toman los medios de pago **activos** de la familia.
+  3. Se elige `Efectivo` si está activo; si no existe o está deprecado, el primer medio activo
+     ordenado por nombre (orden alfabético en español), para que la elección sea determinista.
+  4. Se crea la preferencia apuntando al medio elegido.
+- **Sin medios activos**: si la familia no tiene ningún medio activo, no se crea preferencia y
+  el caso de uso termina sin error. El miembro queda sin predeterminado hasta que lo fije con
+  `SetDefaultPaymentMethod`; mientras tanto, registrar un movimiento sin `paymentMethodId`
+  responde `NoDefaultPaymentMethodSetError`.
 - **Comportamiento repetido**: es idempotente y no reemplaza una preferencia existente.
-- **Errores posibles**: `PaymentMethodNotFoundError`, `PaymentMethodNotActiveError`.
+- **Errores posibles**: ninguno de dominio. No lanza error si falta `Efectivo` o si está
+  deprecado, para que aceptar una invitación (que publica `InvitationAccepted` después de
+  confirmar la membresía) no falle por la preferencia.
 
 ### 19. OnInvitationAccepted
 
@@ -326,7 +333,8 @@ Establece automáticamente la preferencia inicial de un miembro cuando acepta un
 - **Flujo principal**:
   1. Se recibe el evento publicado por `Family & Access`.
   2. Se invoca `SetInitialPaymentMethodPreferenceUseCase` con `familyId` y `acceptedBy`.
-- **Efecto**: el miembro recibe `Efectivo` como medio predeterminado inicial.
+- **Efecto**: el miembro recibe `Efectivo` como medio predeterminado inicial o, si no está
+  activo, otro medio activo de la familia (ver caso 18).
 - **Comportamiento repetido**: la idempotencia pertenece al caso de uso invocado.
 - **Integración**: handler suscrito en `financial-tracking.module.ts`; asigna la preferencia inicial al aceptar una invitación.
 

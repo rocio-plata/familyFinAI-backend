@@ -609,7 +609,9 @@ Elimina físicamente un medio de pago.
 
 #### `GET /families/:familyId/me/default-payment-method`
 Devuelve el medio de pago predeterminado del usuario autenticado en la familia. Al crear una
-familia, su creador recibe "Efectivo" como predeterminado.
+familia, su creador recibe "Efectivo" como predeterminado. Al aceptar una invitación, el nuevo
+miembro recibe "Efectivo" o, si no está activo, el primer medio activo de la familia por nombre;
+si la familia no tiene medios activos, queda sin predeterminado.
 - **Autenticación**: Bearer Token + Miembro.
 - **Respuesta `200 OK`**:
   ```json
