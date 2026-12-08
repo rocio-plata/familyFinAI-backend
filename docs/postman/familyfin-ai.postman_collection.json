@@ -3760,6 +3760,43 @@
           }
         },
         {
+          "name": "Get Default Payment Method (debe ser Cheque Diferido)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('devuelve el predeterminado recién fijado', () => { const body = pm.response.json(); pm.expect(body.paymentMethodId).to.equal(pm.environment.get('paymentMethodIdCheque')); pm.expect(body.paymentMethod.id).to.equal(body.paymentMethodId); pm.expect(body.paymentMethod.status).to.equal('ACTIVE'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/families/{{defaultFamilyIdA}}/me/default-payment-method",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "families",
+                "{{defaultFamilyIdA}}",
+                "me",
+                "default-payment-method"
+              ]
+            }
+          },
+          "description": "BG-01 (spec 006): lee el medio de pago predeterminado del usuario; ambos campos en null si no tiene."
+        },
+        {
           "name": "Set Default con medio inexistente (debe fallar 404)",
           "event": [
             {
@@ -7412,15 +7449,15 @@
           }
         },
         {
-          "name": "Confirm Suggestion otra vez (debe fallar 400)",
+          "name": "Confirm Suggestion otra vez (idempotente: mismo item)",
           "event": [
             {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('status 400', () => pm.response.to.have.status(400));",
-                  "pm.test('error AI_ASSISTANCE.SUGGESTION_NOT_PENDING', () => pm.expect(pm.response.json().error).to.equal('AI_ASSISTANCE.SUGGESTION_NOT_PENDING'));"
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "pm.test('devuelve el mismo item que la primera confirmación', () => pm.expect(pm.response.json().id).to.equal(pm.environment.get('itemIdAi')));"
                 ]
               }
             }

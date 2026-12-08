@@ -3,6 +3,10 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { UnparseableTextError } from "../../../../../src/contexts/ai-assistance/domain/errors/unparseable-text.error.js";
 import { SuggestionGenerated } from "../../../../../src/contexts/ai-assistance/domain/events/suggestion-generated.event.js";
+import type {
+  ExpenseParsingCatalog,
+  ExpenseParsingCatalogPort,
+} from "../../../../../src/contexts/ai-assistance/domain/ports/expense-parsing-catalog.port.js";
 import { SuggestionStatus } from "../../../../../src/contexts/ai-assistance/domain/value-objects/suggestion-status.js";
 import { FakeNaturalLanguageParser } from "../../../../../src/contexts/ai-assistance/infrastructure/providers/fake-natural-language-parser.adapter.js";
 import { FakeReceiptScanner } from "../../../../../src/contexts/ai-assistance/infrastructure/providers/fake-receipt-scanner.adapter.js";
@@ -12,7 +16,33 @@ const context = {
   requestedBy: "22222222-2222-4222-8222-222222222222",
 };
 
+class CurrencyOnlyCatalog implements ExpenseParsingCatalogPort {
+  constructor(private readonly currency: string) {}
+
+  async load(): Promise<ExpenseParsingCatalog> {
+    return { currency: this.currency, categories: [] };
+  }
+}
+
 describe("FakeNaturalLanguageParser", () => {
+  test("usa la moneda de la familia y guarda el monto en su unidad menor", async () => {
+    const parser = new FakeNaturalLanguageParser(new CurrencyOnlyCatalog("USD"));
+
+    const suggestion = await parser.parse("Pagué 15,99 en streaming", context);
+
+    assert.equal(suggestion.suggestedAmount.minorUnits, 1599);
+    assert.equal(suggestion.suggestedAmount.currency.toString(), "USD");
+  });
+
+  test("redondea los decimales en una moneda sin unidad menor", async () => {
+    const parser = new FakeNaturalLanguageParser(new CurrencyOnlyCatalog("CLP"));
+
+    const suggestion = await parser.parse("Pagué 15,99 en estacionamiento", context);
+
+    assert.equal(suggestion.suggestedAmount.minorUnits, 16);
+    assert(Number.isInteger(suggestion.suggestedAmount.minorUnits));
+  });
+
   test("extrae un monto en formato chileno y crea una sugerencia pendiente", async () => {
     const parser = new FakeNaturalLanguageParser();
 

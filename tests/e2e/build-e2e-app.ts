@@ -1,5 +1,8 @@
 // tests/e2e/build-e2e-app.ts
 
+import { DrizzleAiUsageRepository } from "../../src/contexts/ai-assistance/infrastructure/persistence/drizzle-ai-usage.repository.js";
+import { DrizzleMerchantCategoryHistoryRepository } from "../../src/contexts/ai-assistance/infrastructure/persistence/drizzle-merchant-category-history.repository.js";
+import { DrizzleSuggestionRepository } from "../../src/contexts/ai-assistance/infrastructure/persistence/drizzle-suggestion.repository.js";
 import { DrizzleBudgetRepository } from "../../src/contexts/budgeting/infrastructure/persistence/drizzle-budget.repository.js";
 import { FamilyFinancialActivityAdapter } from "../../src/contexts/family-access/infrastructure/adapters/family-financial-activity.adapter.js";
 import { IdentityUserDirectoryAdapter } from "../../src/contexts/family-access/infrastructure/adapters/identity-user-directory.adapter.js";
@@ -92,6 +95,13 @@ function buildE2eApp() {
       budgetRepository,
       getCategoriesQuery: new GetCategoriesQuery(categoryRepository),
       eventBus,
+    },
+    // sin llmClient: parser determinista (`AI_PROVIDER=fake`), sin llamadas externas
+    aiAssistance: {
+      suggestionRepository: new DrizzleSuggestionRepository(),
+      merchantCategoryHistoryRepository: new DrizzleMerchantCategoryHistoryRepository(),
+      eventBus,
+      aiUsageRepository: new DrizzleAiUsageRepository(),
     },
   });
 }

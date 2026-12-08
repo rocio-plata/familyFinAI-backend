@@ -55,6 +55,15 @@ describe("Flujo E2E: ciclo de vida de medios de pago", () => {
         return response.json().id as string;
       };
 
+      const initialDefaultResponse = await app.inject({
+        method: "GET",
+        url: `/families/${defaultFamilyId}/me/default-payment-method`,
+        headers: authHeader,
+      });
+      assert.equal(initialDefaultResponse.statusCode, 200);
+      // la familia nueva asigna "Efectivo" como predeterminado a su creador
+      assert.equal(initialDefaultResponse.json().paymentMethod?.name, "Efectivo");
+
       const defaultPmId = await createPm("Efectivo PM");
       const withItemsPmId = await createPm("Tarjeta PM");
       const freePmId = await createPm("Transferencia PM");
@@ -75,6 +84,15 @@ describe("Flujo E2E: ciclo de vida de medios de pago", () => {
         payload: { paymentMethodId: defaultPmId },
       });
       assert.equal(setDefaultResponse.statusCode, 204);
+
+      const readDefaultResponse = await app.inject({
+        method: "GET",
+        url: `/families/${defaultFamilyId}/me/default-payment-method`,
+        headers: authHeader,
+      });
+      assert.equal(readDefaultResponse.statusCode, 200);
+      assert.equal(readDefaultResponse.json().paymentMethodId, defaultPmId);
+      assert.equal(readDefaultResponse.json().paymentMethod.name, "Caja Chica PM");
 
       const deleteDefaultResponse = await app.inject({
         method: "DELETE",

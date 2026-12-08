@@ -11,9 +11,11 @@ import { UserId } from "../../../../../src/contexts/family-access/domain/value-o
 import { InMemoryFamilyRepository } from "../../../../../src/contexts/family-access/infrastructure/persistence/in-memory-family.repository.js";
 import type { CreateFinancialItemUseCase } from "../../../../../src/contexts/financial-tracking/application/commands/create-financial-item.usecase.js";
 import { GetCategoriesQuery } from "../../../../../src/contexts/financial-tracking/application/queries/get-categories.query.js";
+import type { GetFinancialItemQuery } from "../../../../../src/contexts/financial-tracking/application/queries/get-financial-item.query.js";
 import { Category } from "../../../../../src/contexts/financial-tracking/domain/entities/category.js";
 import { CategoryName } from "../../../../../src/contexts/financial-tracking/domain/value-objects/category-name.js";
 import { FinancialItemType } from "../../../../../src/contexts/financial-tracking/domain/value-objects/financial-item-type.js";
+import { TagName } from "../../../../../src/contexts/financial-tracking/domain/value-objects/tag-name.js";
 import { InMemoryCategoryRepository } from "../../../../../src/contexts/financial-tracking/infrastructure/persistence/in-memory-category.repository.js";
 import { Currency } from "../../../../../src/shared-kernel/domain/currency.js";
 import { FakeEventBus } from "../../../shared/doubles/fake-event-bus.js";
@@ -40,6 +42,10 @@ describe("buildAiAssistanceModule", () => {
       FinancialItemType.Expense,
       CategoryName.of("Supermercado"),
     );
+    supermercado.addTag(TagName.of("Frutas"));
+    supermercado.addTag(TagName.of("Lácteos"));
+    const lacteos = supermercado.tags.find((tag) => tag.name.toString() === "Lácteos");
+    if (lacteos) supermercado.deprecateTag(lacteos.id);
     archivada = Category.create(family.id, FinancialItemType.Expense, CategoryName.of("Antigua"));
     archivada.deprecate();
     await categoryRepository.save(supermercado);
@@ -55,6 +61,7 @@ describe("buildAiAssistanceModule", () => {
       getFamilyDefaultCurrencyQuery: new GetFamilyDefaultCurrencyQuery(familyRepository),
       getFamilyMembershipQuery: {} as GetFamilyMembershipQuery,
       createFinancialItemUseCase: {} as CreateFinancialItemUseCase,
+      getFinancialItemQuery: {} as GetFinancialItemQuery,
       llmClient,
     });
   }
@@ -65,6 +72,7 @@ describe("buildAiAssistanceModule", () => {
       amount: "12.5",
       date: null,
       categoryName: "Supermercado",
+      tagName: "Frutas",
       title: "Café",
     });
     const module = buildModule(llm);
@@ -79,20 +87,24 @@ describe("buildAiAssistanceModule", () => {
     assert.match(system, /USD/);
     assert.match(system, /Supermercado/);
     assert.doesNotMatch(system, /Antigua/);
+    assert.match(system, /Frutas/);
+    assert.doesNotMatch(system, /Lácteos/);
     assert.equal(suggestion.suggestedAmount.minorUnits, 1250);
     assert.equal(suggestion.suggestedAmount.currency.toString(), "USD");
     assert.equal(suggestion.suggestedCategoryId, supermercado.id.toString());
+    assert.equal(suggestion.suggestedTagId, supermercado.tags[0]?.id.toString());
   });
 
-  test("sin cliente LLM mantiene el parser determinista", async () => {
+  test("sin cliente LLM mantiene el parser determinista con la moneda de la familia", async () => {
     const module = buildModule();
 
     const suggestion = await module.useCases.parseNaturalLanguageExpense.execute({
       familyId: family.id,
       requestedBy: owner,
-      rawText: "Gasté $25.000 en bencina",
+      rawText: "Gasté 12,50 en café",
     });
 
-    assert.equal(suggestion.suggestedAmount.minorUnits, 25000);
+    assert.equal(suggestion.suggestedAmount.minorUnits, 1250);
+    assert.equal(suggestion.suggestedAmount.currency.toString(), "USD");
   });
 });

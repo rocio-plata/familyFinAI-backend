@@ -5,6 +5,7 @@ import type { DomainEvent } from "../../../../shared-kernel/domain/domain-event.
 import { Money } from "../../../../shared-kernel/domain/money.js";
 import { TransactionDate } from "../../../financial-tracking/domain/value-objects/transaction-date.js";
 import { SuggestionExpiredError } from "../errors/suggestion-expired.error.js";
+import { SuggestionNotConfirmedError } from "../errors/suggestion-not-confirmed.error.js";
 import { SuggestionNotPendingError } from "../errors/suggestion-not-pending.error.js";
 import { SuggestionConfirmed } from "../events/suggestion-confirmed.event.js";
 import { SuggestionDiscarded } from "../events/suggestion-discarded.event.js";
@@ -46,6 +47,7 @@ type ReconstituteReceiptSuggestionProps = {
   confidence: number;
   status: SuggestionStatus;
   expiresAt?: Date;
+  confirmedItemId?: string | null;
 };
 
 class ReceiptSuggestion {
@@ -65,6 +67,7 @@ class ReceiptSuggestion {
     private readonly _confidence: ConfidenceScore,
     private _status: SuggestionStatus,
     private readonly _expiresAt: Date,
+    private _confirmedItemId: string | null = null,
   ) {}
 
   get id(): SuggestionId {
@@ -111,6 +114,11 @@ class ReceiptSuggestion {
     return this._expiresAt;
   }
 
+  /** Id del movimiento que creó la confirmación; permite responder un reintento sin duplicarlo. */
+  get confirmedItemId(): string | null {
+    return this._confirmedItemId;
+  }
+
   static fromScan(props: ReceiptScanProps): ReceiptSuggestion {
     const suggestion = new ReceiptSuggestion(
       SuggestionId.generate(),
@@ -148,6 +156,7 @@ class ReceiptSuggestion {
       ConfidenceScore.create(props.confidence),
       props.status,
       props.expiresAt ?? new Date(props.suggestedDate.getTime() + 24 * 60 * 60 * 1000),
+      props.confirmedItemId ?? null,
     );
   }
 
@@ -169,6 +178,11 @@ class ReceiptSuggestion {
     });
     this.domainEvents.push(new SuggestionConfirmed(this.id, this.familyId));
     return confirmed;
+  }
+
+  recordConfirmedItem(itemId: string): void {
+    if (this.status !== SuggestionStatus.Confirmed) throw new SuggestionNotConfirmedError();
+    this._confirmedItemId = itemId;
   }
 
   discard(): void {

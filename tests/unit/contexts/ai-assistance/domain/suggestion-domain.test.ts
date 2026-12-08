@@ -6,6 +6,7 @@ import { ExpenseSuggestion } from "../../../../../src/contexts/ai-assistance/dom
 import { MerchantCategoryHistory } from "../../../../../src/contexts/ai-assistance/domain/entities/merchant-category-history.js";
 import { ReceiptSuggestion } from "../../../../../src/contexts/ai-assistance/domain/entities/receipt-suggestion.js";
 import { AIProviderUnavailableError } from "../../../../../src/contexts/ai-assistance/domain/errors/ai-provider-unavailable.error.js";
+import { SuggestionNotConfirmedError } from "../../../../../src/contexts/ai-assistance/domain/errors/suggestion-not-confirmed.error.js";
 import { SuggestionNotPendingError } from "../../../../../src/contexts/ai-assistance/domain/errors/suggestion-not-pending.error.js";
 import { UnparseableTextError } from "../../../../../src/contexts/ai-assistance/domain/errors/unparseable-text.error.js";
 import { SuggestionConfirmed } from "../../../../../src/contexts/ai-assistance/domain/events/suggestion-confirmed.event.js";
@@ -175,6 +176,66 @@ describe("ExpenseSuggestion", () => {
     assert.equal(confirmed.title, "Supermercado");
   });
 
+  test("recuerda el movimiento creado al confirmarse", () => {
+    const suggestion = ExpenseSuggestion.create({
+      familyId,
+      requestedBy,
+      rawInput: "Gasté $25.000 en supermercado",
+      suggestedType: SuggestionType.Expense,
+      suggestedAmount: amount,
+      suggestedCategoryId: null,
+      suggestedTagId: null,
+      suggestedDate: occurredOn,
+      confidence: ConfidenceScore.create(0.8),
+    });
+    assert.equal(suggestion.confirmedItemId, null);
+
+    suggestion.confirm({});
+    suggestion.recordConfirmedItem("66666666-6666-4666-8666-666666666666");
+
+    assert.equal(suggestion.confirmedItemId, "66666666-6666-4666-8666-666666666666");
+  });
+
+  test("no registra un movimiento en una sugerencia que no está confirmada", () => {
+    const suggestion = ExpenseSuggestion.create({
+      familyId,
+      requestedBy,
+      rawInput: "Gasté $25.000 en supermercado",
+      suggestedType: SuggestionType.Expense,
+      suggestedAmount: amount,
+      suggestedCategoryId: null,
+      suggestedTagId: null,
+      suggestedDate: occurredOn,
+      confidence: ConfidenceScore.create(0.8),
+    });
+
+    assert.throws(
+      () => suggestion.recordConfirmedItem("66666666-6666-4666-8666-666666666666"),
+      SuggestionNotConfirmedError,
+    );
+  });
+
+  test("reconstituye el movimiento creado por una sugerencia confirmada", () => {
+    const suggestion = ExpenseSuggestion.reconstitute({
+      id: "44444444-4444-4444-8444-444444444444",
+      familyId,
+      requestedBy,
+      rawInput: "Sueldo",
+      suggestedType: SuggestionType.Income,
+      suggestedAmount: 1000000,
+      currency: "CLP",
+      suggestedCategoryId: null,
+      suggestedTagId: null,
+      suggestedDate: new Date("2026-09-01T12:00:00.000Z"),
+      suggestedTitle: "Sueldo",
+      confidence: 1,
+      status: SuggestionStatus.Confirmed,
+      confirmedItemId: "66666666-6666-4666-8666-666666666666",
+    });
+
+    assert.equal(suggestion.confirmedItemId, "66666666-6666-4666-8666-666666666666");
+  });
+
   test("rechaza texto libre vacio", () => {
     assert.throws(
       () =>
@@ -211,6 +272,29 @@ describe("ReceiptSuggestion", () => {
     assert.equal(suggestion.status, SuggestionStatus.Pending);
     assert.equal(suggestion.merchantName.toString(), "Supermercado Central");
     assert.equal(suggestion.pullDomainEvents().length, 1);
+  });
+
+  test("recuerda el movimiento creado al confirmarse", () => {
+    const suggestion = ReceiptSuggestion.fromScan({
+      familyId,
+      requestedBy,
+      receiptImageRef: ReceiptImageRef.create("receipts/receipt.jpg"),
+      merchantName: MerchantName.create("Supermercado Central"),
+      suggestedAmount: amount,
+      suggestedCategoryId: null,
+      suggestedTagId: null,
+      suggestedDate: occurredOn,
+      confidence: ConfidenceScore.create(0.86),
+    });
+
+    assert.throws(
+      () => suggestion.recordConfirmedItem("66666666-6666-4666-8666-666666666666"),
+      SuggestionNotConfirmedError,
+    );
+    suggestion.confirm({});
+    suggestion.recordConfirmedItem("66666666-6666-4666-8666-666666666666");
+
+    assert.equal(suggestion.confirmedItemId, "66666666-6666-4666-8666-666666666666");
   });
 });
 

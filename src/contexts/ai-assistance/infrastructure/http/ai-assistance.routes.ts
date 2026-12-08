@@ -3,9 +3,11 @@ import multipart from "@fastify/multipart";
 import type { FastifyInstance, preHandlerHookHandler } from "fastify";
 import { toMoneyDto } from "../../../../platform/http/money.dto.js";
 import { Currency } from "../../../../shared-kernel/domain/currency.js";
-import { Money } from "../../../../shared-kernel/domain/money.js";
+import type { Money } from "../../../../shared-kernel/domain/money.js";
 import { FamilyId } from "../../../family-access/domain/value-objects/family-id.js";
 import type { Role } from "../../../family-access/domain/value-objects/role.js";
+import { Note } from "../../../financial-tracking/domain/value-objects/note.js";
+import { PaymentMethodId } from "../../../financial-tracking/domain/value-objects/payment-method-id.js";
 import { TransactionDate } from "../../../financial-tracking/domain/value-objects/transaction-date.js";
 import type { ConfirmSuggestionUseCase } from "../../application/commands/confirm-suggestion.usecase.js";
 import type { DiscardSuggestionUseCase } from "../../application/commands/discard-suggestion.usecase.js";
@@ -118,7 +120,7 @@ function registerAiAssistanceRoutes(
       const buffer = await file.toBuffer();
       if (!isSupportedImage(file.mimetype, buffer)) {
         return reply.code(400).send({
-          error: "AI.UNSUPPORTED_IMAGE_TYPE",
+          error: "AI_ASSISTANCE.UNSUPPORTED_IMAGE_TYPE",
           message: "Formato de imagen no admitido. Usa JPEG, PNG o WebP",
         });
       }
@@ -150,6 +152,8 @@ function registerAiAssistanceRoutes(
             tagId: { type: ["string", "null"], minLength: 1 },
             occurredOn: { type: "string", format: "date-time" },
             title: { type: "string", minLength: 1 },
+            paymentMethodId: { type: "string", minLength: 1 },
+            note: { type: "string" },
           },
         },
       },
@@ -166,15 +170,16 @@ function registerAiAssistanceRoutes(
         tagId?: string | null;
         occurredOn?: string;
         title?: string;
+        paymentMethodId?: string;
+        note?: string;
       };
       const item = await deps.confirmSuggestionUseCase.execute({
         familyId: FamilyId.of(familyId),
         requestedBy: request.userId,
         suggestionId: SuggestionId.of(suggestionId),
         edits: {
-          ...(body.amount === undefined
-            ? {}
-            : { amount: Money.of(body.amount, Currency.of(body.currency ?? "CLP")) }),
+          ...(body.amount === undefined ? {} : { amount: body.amount }),
+          ...(body.currency === undefined ? {} : { currency: Currency.of(body.currency) }),
           ...(body.categoryId === undefined ? {} : { categoryId: body.categoryId }),
           ...(body.tagId === undefined ? {} : { tagId: body.tagId }),
           ...(body.occurredOn === undefined
@@ -182,6 +187,10 @@ function registerAiAssistanceRoutes(
             : { occurredOn: TransactionDate.of(new Date(body.occurredOn)) }),
           ...(body.title === undefined ? {} : { title: body.title }),
         },
+        ...(body.paymentMethodId === undefined
+          ? {}
+          : { paymentMethodId: PaymentMethodId.of(body.paymentMethodId) }),
+        ...(body.note === undefined ? {} : { note: Note.of(body.note) }),
       });
       return reply.code(201).send(serializeFinancialItem(item));
     },
@@ -224,6 +233,7 @@ function serializeSuggestion(suggestion: {
   familyId: string;
   requestedBy: string;
   status: string;
+  suggestedType: string;
   suggestedAmount: Money;
   suggestedCategoryId: string | null;
   suggestedTagId: string | null;
@@ -241,6 +251,7 @@ function serializeSuggestion(suggestion: {
     requestedBy: suggestion.requestedBy,
     status: suggestion.status,
     source: suggestion.merchantName ? "RECEIPT" : "TEXT",
+    type: suggestion.suggestedType,
     amount: toMoneyDto(suggestion.suggestedAmount),
     categoryId: suggestion.suggestedCategoryId,
     tagId: suggestion.suggestedTagId,

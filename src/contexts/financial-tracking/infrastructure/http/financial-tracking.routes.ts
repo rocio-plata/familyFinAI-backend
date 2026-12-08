@@ -28,6 +28,7 @@ import type { SetDefaultPaymentMethodUseCase } from "../../application/commands/
 import type { UpdateCategoryUseCase } from "../../application/commands/update-category.usecase.js";
 import type { UpdateFinancialItemUseCase } from "../../application/commands/update-financial-item.usecase.js";
 import type { GetCategoriesQuery } from "../../application/queries/get-categories.query.js";
+import type { GetDefaultPaymentMethodQuery } from "../../application/queries/get-default-payment-method.query.js";
 import type { GetFinancialItemsQuery } from "../../application/queries/get-financial-items.query.js";
 import type { GetPaymentMethodsQuery } from "../../application/queries/get-payment-methods.query.js";
 import { CategoryColor } from "../../domain/value-objects/category-color.js";
@@ -62,6 +63,7 @@ interface FinancialTrackingRoutesDependencies {
   getCategoriesQuery: GetCategoriesQuery;
   getFinancialItemsQuery: GetFinancialItemsQuery;
   getPaymentMethodsQuery: GetPaymentMethodsQuery;
+  getDefaultPaymentMethodQuery: GetDefaultPaymentMethodQuery;
   updateCategoryUseCase: UpdateCategoryUseCase;
   renameTagUseCase: RenameTagUseCase;
   reclassifyFinancialItemUseCase: ReclassifyFinancialItemUseCase;
@@ -226,6 +228,31 @@ function registerFinancialTrackingRoutes(
         paymentMethodId: PaymentMethodId.of(paymentMethodId),
       });
       return reply.code(204).send();
+    },
+  );
+
+  app.get(
+    "/families/:familyId/me/default-payment-method",
+    {
+      preHandler: [deps.authenticate, deps.requireFamilyMembership()],
+      schema: {
+        params: {
+          type: "object",
+          required: ["familyId"],
+          properties: { familyId: { type: "string", minLength: 1 } },
+        },
+      },
+    },
+    async (request) => {
+      const { familyId } = request.params as { familyId: string };
+      const paymentMethod = await deps.getDefaultPaymentMethodQuery.execute({
+        familyId: FamilyId.of(familyId),
+        userId: request.userId,
+      });
+      return {
+        paymentMethodId: paymentMethod?.id.toString() ?? null,
+        paymentMethod: paymentMethod ? serializePaymentMethodDTO(paymentMethod) : null,
+      };
     },
   );
 

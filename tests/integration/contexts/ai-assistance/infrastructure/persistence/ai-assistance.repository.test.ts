@@ -94,6 +94,33 @@ describe("Persistencia Drizzle de AI Assistance (integración)", () => {
     assert.equal(found?.receiptImageRef.toString(), "receipts/jumbo.jpg");
   });
 
+  test("persiste el movimiento creado al confirmar una sugerencia pendiente", {
+    skip,
+  }, async () => {
+    const suggestion = ReceiptSuggestion.fromScan({
+      familyId: FamilyId.generate().toString(),
+      requestedBy: UserId.generate().toString(),
+      receiptImageRef: ReceiptImageRef.create("receipts/lider.jpg"),
+      merchantName: MerchantName.create("Lider"),
+      suggestedAmount: Money.of(9000, Currency.of("CLP")),
+      suggestedCategoryId: null,
+      suggestedTagId: null,
+      suggestedDate: TransactionDate.of(new Date("2026-09-02T12:00:00Z")),
+      confidence: ConfidenceScore.create(0.8),
+    });
+    suggestion.pullDomainEvents();
+    suggestionIds.push(suggestion.id.toString());
+    await repository.save(suggestion);
+
+    suggestion.confirm({ categoryId: "33333333-3333-4333-8333-333333333333" });
+    suggestion.recordConfirmedItem("66666666-6666-4666-8666-666666666666");
+    await repository.save(suggestion);
+    const found = await repository.findById(suggestion.id);
+
+    assert.equal(found?.status, SuggestionStatus.Confirmed);
+    assert.equal(found?.confirmedItemId, "66666666-6666-4666-8666-666666666666");
+  });
+
   test("hace upsert y recupera el historial por familia y comercio", { skip }, async () => {
     const familyId = FamilyId.generate().toString();
     const merchantName = MerchantName.create("Jumbo");

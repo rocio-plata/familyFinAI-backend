@@ -2,7 +2,7 @@
 import { DomainError } from "../../../../shared-kernel/errors/domain-error.js";
 
 class CategoryRequiredError extends DomainError {
-  readonly code = "AI.CATEGORY_REQUIRED";
+  readonly code = "AI_ASSISTANCE.CATEGORY_REQUIRED";
 
   constructor() {
     super("Debes elegir una categoría para confirmar la sugerencia");

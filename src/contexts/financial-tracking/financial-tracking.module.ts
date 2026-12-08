@@ -35,6 +35,8 @@ import { OnFamilyCreatedHandler } from "./application/event-handlers/on-family-c
 import { OnInvitationAcceptedHandler } from "./application/event-handlers/on-invitation-accepted.handler.js";
 import { OnMemberRemovedHandler } from "./application/event-handlers/on-member-removed.handler.js";
 import { GetCategoriesQuery } from "./application/queries/get-categories.query.js";
+import { GetDefaultPaymentMethodQuery } from "./application/queries/get-default-payment-method.query.js";
+import { GetFinancialItemQuery } from "./application/queries/get-financial-item.query.js";
 import { GetFinancialItemsQuery } from "./application/queries/get-financial-items.query.js";
 import { GetPaymentMethodsQuery } from "./application/queries/get-payment-methods.query.js";
 import type { CategoryRepository } from "./domain/repositories/category.repository.js";
@@ -68,6 +70,8 @@ interface FinancialTrackingModule {
     deprecateCategory: DeprecateCategoryUseCase;
     deprecateTag: DeprecateTagUseCase;
     getCategories: GetCategoriesQuery;
+    getDefaultPaymentMethod: GetDefaultPaymentMethodQuery;
+    getFinancialItem: GetFinancialItemQuery;
     getFinancialItems: GetFinancialItemsQuery;
     getPaymentMethods: GetPaymentMethodsQuery;
     updateCategory: UpdateCategoryUseCase;
@@ -145,6 +149,11 @@ function buildFinancialTrackingModule(
       deps.eventBus,
     ),
     getCategories: new GetCategoriesQuery(deps.categoryRepository),
+    getDefaultPaymentMethod: new GetDefaultPaymentMethodQuery(
+      deps.preferenceRepository,
+      deps.paymentMethodRepository,
+    ),
+    getFinancialItem: new GetFinancialItemQuery(deps.financialItemRepository),
     getFinancialItems: new GetFinancialItemsQuery(deps.financialItemRepository),
     getPaymentMethods: new GetPaymentMethodsQuery(deps.paymentMethodRepository),
     updateCategory: new UpdateCategoryUseCase(deps.categoryRepository, getFamilyMembershipQuery),
@@ -235,6 +244,7 @@ function buildFinancialTrackingModule(
         getCategoriesQuery: useCases.getCategories,
         getFinancialItemsQuery: useCases.getFinancialItems,
         getPaymentMethodsQuery: useCases.getPaymentMethods,
+        getDefaultPaymentMethodQuery: useCases.getDefaultPaymentMethod,
         updateCategoryUseCase: useCases.updateCategory,
         renameTagUseCase: useCases.renameTag,
         reclassifyFinancialItemUseCase: useCases.reclassifyFinancialItem,

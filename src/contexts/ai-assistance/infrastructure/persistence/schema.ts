@@ -41,6 +41,7 @@ export const suggestions = pgTable(
     suggestedTitle: varchar("suggested_title", { length: 100 }),
     confidence: real("confidence").notNull(),
     status: suggestionStatusEnum("status").notNull().default("PENDING"),
+    confirmedItemId: uuid("confirmed_item_id"),
   },
   (table) => ({
     familyStatusIndex: index("suggestions_family_status_idx").on(table.familyId, table.status),

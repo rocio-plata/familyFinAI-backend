@@ -34,26 +34,40 @@ Este documento reúne la situación real del repositorio y clasifica cada punto 
 - [x] Tests unitarios HTTP/dominio y tests de integración de los repositorios AI Assistance.
 - [x] Proveedor real para texto: `GroqLlmClient` + `LlmNaturalLanguageParser`, elegido con `AI_PROVIDER=groq` y `GROQ_API_KEY`. `AI_ASSISTANCE.PROVIDER_UNAVAILABLE` responde 503 (antes 400 por defecto).
 - [x] Segundo proveedor para texto: `GeminiLlmClient` (API nativa `generateContent`), elegido con `AI_PROVIDER=gemini` y `GEMINI_API_KEY`; modelo por defecto `gemini-3.5-flash-lite`.
+- [x] Brechas de la spec 015-ai-text-entry de la app (rama `feature/ai-text-gaps`):
+  - BG-02: el parser `fake` propone en la moneda de la familia (monto siempre entero en la unidad menor) y un monto editado sin `currency` al confirmar toma la moneda de la sugerencia, no CLP.
+  - BG-03: `confirm` acepta `paymentMethodId` y `note`, con las mismas validaciones que `POST /items`.
+  - BG-04: las sugerencias devuelven `type` (`EXPENSE`/`INCOME`).
+  - BG-05: `confirm` es idempotente: la sugerencia guarda `confirmedItemId` (migración `0017`) y un reintento devuelve el mismo movimiento (`GetFinancialItemQuery`).
+  - BG-06: todos los códigos del contexto usan `AI_ASSISTANCE.*` (`CATEGORY_REQUIRED`, `SUGGESTION_EXPIRED`, `USAGE_LIMIT_EXCEEDED`, `UNSUPPORTED_IMAGE_TYPE` dejaron `AI.*`).
+  - BG-08: `resetsAt` es la medianoche siguiente en `AI_USAGE_TIMEZONE` (contempla los cambios de hora).
+  - BG-09: el parser con IA propone una etiqueta activa de la categoría propuesta.
+  - BG-10: la confianza se gradúa según lo resuelto (categoría, etiqueta, título y señales de duda) en vez de ser solo 0,8/0,5.
+  - E2E `ai-text-suggestion-flow.test.ts`: texto → confirmar con medio de pago y observación → reintento.
+- [x] Leer el medio de pago predeterminado del usuario: `GET /families/:familyId/me/default-payment-method` (`GetDefaultPaymentMethodQuery`; BG-01 de la spec 006-payment-methods de la app), cubierto en el E2E de medios de pago.
 
 #### Pendiente
 
 - [ ] `AskFinancialQuestion`: definir la traducción de pregunta libre a consultas estructuradas de Reporting.
 - [ ] `GenerateInsights`: decidir entre plantillas determinísticas e IA real para el MVP.
-- [ ] Medir la calidad del parser con Groq y con Gemini sobre textos reales, elegir el proveedor y fijar el modelo (`GROQ_MODEL` / `GEMINI_MODEL`).
+- [ ] Medir la calidad del parser con Groq y con Gemini sobre textos reales, elegir el proveedor y fijar el modelo (`GROQ_MODEL` / `GEMINI_MODEL`). Fijar `AI_PROVIDER` en producción (sigue `fake` por defecto; BG-01 de la spec 015 de la app).
+- [ ] Proteger `confirm` frente a dos confirmaciones **simultáneas** de la misma sugerencia (hoy la idempotencia cubre reintentos secuenciales; requeriría bloquear la fila o una restricción única sobre `confirmed_item_id`).
 - [x] Probar Gemini contra la API real (2026-12-07, `gemini-3.5-flash-lite`, razonamiento `low`): monto, fecha relativa ("ayer"), categoría y tipo correctos en 5 textos con modismos chilenos ("15 lucas", "23 mil", "1.250.000"); un texto sin datos financieros da `UNPARSEABLE_TEXT`. Latencia típica de 0,7 a 1,4 s (un pico de 5,6 s).
 - [ ] Proveedor real para `ScanReceipt` (sigue con `FakeReceiptScanner`).
 - [ ] Informar en la app que el texto de una sugerencia se envía a un proveedor externo cuando `AI_PROVIDER` es `groq` o `gemini`.
-- [x] Rate limiting de uso de IA: `AiUsagePolicy` (30 sugerencias diarias por usuario, `AI_DAILY_LIMIT`/`AI_USAGE_TIMEZONE`), `GET /families/:familyId/ai-usage` y `AI.USAGE_LIMIT_EXCEEDED` (429).
+- [x] Rate limiting de uso de IA: `AiUsagePolicy` (30 sugerencias diarias por usuario, `AI_DAILY_LIMIT`/`AI_USAGE_TIMEZONE`), `GET /families/:familyId/ai-usage` y `AI_ASSISTANCE.USAGE_LIMIT_EXCEEDED` (429).
 
 ### Pendiente
 
 - [ ] Implementar notificaciones reales por email para invitaciones.
 - [ ] Revisar `plan-*.md`, `hallazgos-codex.md` y `revision-ai-assistance-main.md`: son históricos y pueden contener estados o códigos de error obsoletos. (`api-contract.md`, `openapi.yaml`, Postman y los casos de uso ya se sincronizaron con el código.)
-- [ ] Completar los campos de sugerencias de IA `paymentMethodId`, `note` y
-  `classificationOrigin`: hoy `serializeSuggestion` no los devuelve ni `ConfirmSuggestion` los envía a `CreateFinancialItemUseCase`.
+- [ ] Completar el campo de sugerencias de IA `classificationOrigin` (no existe en el dominio).
+  `paymentMethodId` y `note` ya se aceptan en `confirm` y llegan a `CreateFinancialItemUseCase`;
+  no forman parte de la sugerencia, así que `serializeSuggestion` no los devuelve.
 - [ ] Exponer `POST /auth/refresh` y `POST /auth/logout` (documentados, sin ruta HTTP; `TokenService.refresh` ya existe).
 - [ ] Test dedicado de rechazo por moneda distinta a la familiar al confirmar una sugerencia (`C1-IA`; la validación ocurre en `CreateFinancialItemUseCase`).
 - [x] Exponer `ReactivateCategory` por HTTP (`POST /families/:familyId/categories/:categoryId/reactivate`) y `ReactivateTag`. Además: `deprecatedAt` y `displayOrder` en categorías, `PUT /families/:familyId/categories/order` y duplicado de nombre por tipo (brechas BG-01, 03, 04 y 07 de la spec 005-categories del frontend).
+- [ ] El E2E `notifications-flow.test.ts` falla de forma intermitente (≈1 de 8 corridas, también en `main`) con un `500` al crear la invitación cuando corre en paralelo con los demás E2E; investigar la carrera.
 - [ ] Automatizar en CI la ejecución de `npm run test:integration` / `npm run test:e2e` y la verificación reproducible de `db:reset`/`db:migrate` (ver detalle en sección `Persistencia y plataforma`).
 - [x] Tests HTTP dedicados para las rutas de medios de pago (ver detalle en sección `Financial Tracking` → `Medios de pago`).
 - [x] Tests HTTP/e2e dedicados para el reporte por medio de pago (ver detalle en sección `Reporting`).

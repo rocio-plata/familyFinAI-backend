@@ -95,6 +95,7 @@ function buildApp(dependencies: AppDependencies): FastifyInstance {
           getFamilyMembershipQuery: familyAccessModule.useCases.getFamilyMembership,
           getFamilyDefaultCurrencyQuery: familyAccessModule.useCases.getFamilyDefaultCurrency,
           createFinancialItemUseCase: financialTrackingModule.useCases.createFinancialItem,
+          getFinancialItemQuery: financialTrackingModule.useCases.getFinancialItem,
         })
       : null;
   const authenticateRequest = authenticate(dependencies.jwtService);
