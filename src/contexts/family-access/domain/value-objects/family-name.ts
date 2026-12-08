@@ -5,8 +5,9 @@ import { InvalidFamilyNameError } from "../errors/invalid-family-name.error.js";
 class FamilyName {
   private constructor(private readonly value: string) {}
   static of(value: string): FamilyName {
-    if (value.trim().length === 0 || value.length > 60) throw new InvalidFamilyNameError(value);
-    return new FamilyName(value);
+    const trimmed = value.trim();
+    if (trimmed.length === 0 || trimmed.length > 60) throw new InvalidFamilyNameError(value);
+    return new FamilyName(trimmed);
   }
 
   toString(): string {

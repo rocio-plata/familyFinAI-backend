@@ -22,4 +22,12 @@ describe("FamilyName", () => {
   it("acepta nombre de exactamente 60 caracteres", () => {
     assert.doesNotThrow(() => FamilyName.of("a".repeat(60)));
   });
+
+  it("recorta los espacios al inicio y al final", () => {
+    assert.equal(FamilyName.of("  Los García  ").toString(), "Los García");
+  });
+
+  it("aplica el máximo de 60 caracteres después de recortar", () => {
+    assert.equal(FamilyName.of(` ${"a".repeat(60)} `).toString(), "a".repeat(60));
+  });
 });
