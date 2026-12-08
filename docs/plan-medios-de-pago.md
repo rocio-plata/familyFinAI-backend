@@ -26,7 +26,7 @@ Mismo motivo que en versiones anteriores: si `isDefault` fuera un campo de `Paym
 Para que `CreateFinancialItemUseCase` nunca tenga que **adivinar** cuál sería un buen default si no existe ninguna preferencia, se garantiza que siempre exista una:
 
 - **Al crear la familia** (`FamilyCreated`): se crean los 4 medios de pago, y se fija el default del creador (`Owner`) en "Efectivo".
-- **Al aceptar una invitación** (`InvitationAccepted`): se fija el default del nuevo miembro en "Efectivo" también, para esa familia.
+- **Al aceptar una invitación** (`InvitationAccepted`): se fija el default del nuevo miembro en "Efectivo" también, para esa familia. Si "Efectivo" no existe o está deprecado, se usa el primer medio activo por nombre; si no hay ninguno activo, el miembro queda sin default y la aceptación no falla.
 
 Así, `CreateFinancialItemUseCase` simplemente **lee** la preferencia existente — si no la encuentra, es un caso realmente excepcional (bug de datos), no un flujo normal a contemplar con lógica de fallback.
 
@@ -151,8 +151,8 @@ changePaymentMethod(newPaymentMethodId: PaymentMethodId): void {
 
 1. **`CreateDefaultPaymentMethodsUseCase`** (interno) — ✅ implementado en `src/contexts/financial-tracking/application/commands/create-default-payment-methods.usecase.ts`, con tests TDD. Crea los 4 `PaymentMethod` de la familia y el `UserPaymentMethodPreference` del creador apuntando a "Efectivo"; el flujo es idempotente.
 2. **`OnFamilyCreatedHandler`** — ✅ implementado, probado y suscrito en `financial-tracking.module.ts`; el flujo de producción crea automáticamente los medios de pago por defecto y la preferencia del creador.
-3. **`SetInitialPaymentMethodPreferenceUseCase`** (interno, nuevo) — ✅ implementado en `src/contexts/financial-tracking/application/commands/set-initial-payment-method-preference.usecase.ts`, con tests. Crea la preferencia de un miembro nuevo apuntando a `Efectivo`, es idempotente y valida que el medio pertenezca a la familia y esté activo.
-4. **`OnInvitationAcceptedHandler`** (nuevo, en `Financial Tracking`) — ✅ implementado, probado y suscrito en el módulo/event bus; asigna "Efectivo" como preferencia inicial del miembro aceptante.
+3. **`SetInitialPaymentMethodPreferenceUseCase`** (interno, nuevo) — ✅ implementado en `src/contexts/financial-tracking/application/commands/set-initial-payment-method-preference.usecase.ts`, con tests. Crea la preferencia de un miembro nuevo apuntando a `Efectivo` (o, si no está activo, al primer medio activo de la familia por nombre), es idempotente y no falla si la familia no tiene medios activos.
+4. **`OnInvitationAcceptedHandler`** (nuevo, en `Financial Tracking`) — ✅ implementado, probado y suscrito en el módulo/event bus; asigna "Efectivo" (o el medio activo alternativo) como preferencia inicial del miembro aceptante.
 4b. **`OnMemberRemovedHandler`** (nuevo, en `Financial Tracking`) — ✅ implementado, probado y suscrito en el módulo/event bus; elimina la preferencia del miembro removido.
 5. **`CreatePaymentMethodUseCase`, `RenamePaymentMethodUseCase`, `GetPaymentMethodsQuery`** — ✅ los tres implementados con tests. `GetPaymentMethodsQuery` está en `src/contexts/financial-tracking/application/queries/get-payment-methods.query.ts`, filtra por `familyId` y excluye medios deprecados por defecto; `includeDeprecated: true` los incluye.
 5b. **`DeprecatePaymentMethodUseCase`** — ✅ implementado en `src/contexts/financial-tracking/application/commands/deprecate-payment-method.usecase.ts`, con tests. Cualquier `Member` puede ejecutarlo; valida familia y rechaza si alguna preferencia apunta al medio mediante `PaymentMethodIsSomeonesDefaultError`. No publica eventos porque el agregado no define un evento de deprecación.
@@ -250,7 +250,7 @@ Vuelven a vivir bajo `/families/:familyId/...` (como `Category`), salvo el de "m
 8. **`FinancialItem`** — ✅ implementado con `paymentMethodId` obligatorio, `changePaymentMethod()`, `ItemPaymentMethodChanged` y tests. La resolución opcional mediante preferencia corresponde al paso 15.
 9. **`CreateDefaultPaymentMethodsUseCase`** — ✅ implementado con test de los 4 medios de pago, el default del creador y la ejecución idempotente.
 10. **`OnFamilyCreatedHandler`** — ✅ implementado con test en `tests/unit/contexts/financial-tracking/event-handlers/on-family-created-handler.test.ts`. `FamilyCreated` fue actualizado para transportar también `creatorId` desde `Family.create()`.
-11. **`SetInitialPaymentMethodPreferenceUseCase`** — ✅ implementado con tests de creación, idempotencia, aislamiento por familia y validación del estado de `Efectivo`.
+11. **`SetInitialPaymentMethodPreferenceUseCase`** — ✅ implementado con tests de creación, idempotencia, aislamiento por familia, fallback a otro medio activo cuando `Efectivo` falta o está deprecado, y ausencia de medios activos sin error.
 12. **`OnInvitationAcceptedHandler`** (en `Financial Tracking`) — ✅ implementado, probado y cableado en el módulo/event bus.
 12b. **`OnMemberRemovedHandler`** (en `Financial Tracking`) — ✅ implementado, probado y cableado en el módulo/event bus.
 13. **`CreatePaymentMethodUseCase`, `RenamePaymentMethodUseCase`, `GetPaymentMethodsQuery`** — ✅ implementados con tests TDD. `GetPaymentMethodsQuery` filtra medios activos por defecto y permite incluir deprecados explícitamente.
