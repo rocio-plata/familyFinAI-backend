@@ -41,6 +41,11 @@ describe("resolveHttpStatus", () => {
     assert.equal(resolveHttpStatus({ code: "AI_ASSISTANCE.PROVIDER_UNAVAILABLE" }), 503);
   });
 
+  test("el límite diario de IA devuelve 429 y la categoría requerida 400", () => {
+    assert.equal(resolveHttpStatus({ code: "AI_ASSISTANCE.USAGE_LIMIT_EXCEEDED" }), 429);
+    assert.equal(resolveHttpStatus({ code: "AI_ASSISTANCE.CATEGORY_REQUIRED" }), 400);
+  });
+
   test("cualquier otro error de dominio devuelve 400 por defecto", () => {
     assert.equal(resolveHttpStatus({ code: "SHARED.INVALID_AMOUNT" }), 400);
     assert.equal(resolveHttpStatus({ code: "FAMILY_ACCESS.CANNOT_REMOVE_LAST_OWNER" }), 400);

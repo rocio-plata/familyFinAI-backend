@@ -3,13 +3,14 @@ import type { GetFamilyDefaultCurrencyQuery } from "../../../family-access/appli
 import { FamilyId } from "../../../family-access/domain/value-objects/family-id.js";
 import type { GetCategoriesQuery } from "../../../financial-tracking/application/queries/get-categories.query.js";
 import { FinancialItemType } from "../../../financial-tracking/domain/value-objects/financial-item-type.js";
+import { TagStatus } from "../../../financial-tracking/domain/value-objects/tag-status.js";
 import type {
   ExpenseParsingCatalog,
   ExpenseParsingCatalogPort,
 } from "../../domain/ports/expense-parsing-catalog.port.js";
 import { SuggestionType } from "../../domain/value-objects/suggestion-type.js";
 
-/** Lee la moneda de la familia y sus categorías activas desde los contextos dueños. */
+/** Lee la moneda de la familia y sus categorías y etiquetas activas desde los contextos dueños. */
 class FinancialTrackingExpenseParsingCatalog implements ExpenseParsingCatalogPort {
   constructor(
     private readonly getCategoriesQuery: GetCategoriesQuery,
@@ -32,6 +33,9 @@ class FinancialTrackingExpenseParsingCatalog implements ExpenseParsingCatalogPor
           category.type === FinancialItemType.Income
             ? SuggestionType.Income
             : SuggestionType.Expense,
+        tags: category.tags
+          .filter((tag) => tag.status === TagStatus.Active)
+          .map((tag) => ({ id: tag.id.toString(), name: tag.name.toString() })),
       })),
     };
   }

@@ -1,0 +1,1 @@
+ALTER TABLE "suggestions" ADD COLUMN "confirmed_item_id" uuid;

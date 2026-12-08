@@ -34,6 +34,7 @@ class DrizzleSuggestionRepository implements SuggestionRepository {
         suggestedTitle: suggestion.suggestedTitle,
         confidence: suggestion.confidence.value,
         status: suggestion.status,
+        confirmedItemId: suggestion.confirmedItemId,
       })
       .onConflictDoUpdate({
         target: suggestions.id,
@@ -43,6 +44,7 @@ class DrizzleSuggestionRepository implements SuggestionRepository {
           suggestedDate: suggestion.suggestedDate.value,
           suggestedTitle: suggestion.suggestedTitle,
           status: suggestion.status,
+          confirmedItemId: suggestion.confirmedItemId,
         },
       });
   }
@@ -72,6 +74,7 @@ class DrizzleSuggestionRepository implements SuggestionRepository {
       suggestedTitle: row.suggestedTitle,
       confidence: row.confidence,
       status: toSuggestionStatus(row.status),
+      confirmedItemId: row.confirmedItemId,
       suggestedType:
         row.suggestedType === "INCOME" ? SuggestionType.Income : SuggestionType.Expense,
     };
@@ -116,6 +119,7 @@ class DrizzleSuggestionRepository implements SuggestionRepository {
       suggestedTitle: row.suggestedTitle,
       confidence: row.confidence,
       status: toSuggestionStatus(row.status),
+      confirmedItemId: row.confirmedItemId,
       suggestedType:
         row.suggestedType === "INCOME" ? SuggestionType.Income : SuggestionType.Expense,
     };

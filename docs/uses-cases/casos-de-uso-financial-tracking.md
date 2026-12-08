@@ -494,6 +494,34 @@ Reordena las categorías de un tipo para la pantalla de administración.
 - **Errores posibles**: `InsufficientRoleError`, `CategoryNotFoundError`, `InvalidCategoryOrderError`.
 - **Integración HTTP**: `PUT /families/:familyId/categories/order` (204).
 
+### 32. GetDefaultPaymentMethod
+
+Devuelve el medio de pago predeterminado del usuario autenticado en una familia. Es la lectura
+simétrica de `SetDefaultPaymentMethod` (brecha BG-01 de la spec 006-payment-methods de la app):
+permite preseleccionarlo al registrar movimientos o confirmar sugerencias de IA y advertir antes
+de archivar o eliminar el predeterminado propio.
+
+- **Actor**: cualquier `Member` de la familia, con autorización resuelta por la capa HTTP.
+- **Entrada**: `userId`, `familyId`.
+- **Flujo principal**:
+  1. Se busca la preferencia `(userId, familyId)`.
+  2. Si existe, se carga el medio de pago al que apunta.
+  3. Se devuelve el mismo DTO que `GetPaymentMethods` (`id`, `familyId`, `name`, `status`).
+- **Flujos alternativos**: sin preferencia, o si apunta a un medio que ya no existe o es de otra
+  familia, devuelve `null` (no es un error: la app debe pedir que se elija uno).
+- **Errores posibles**: ninguno propio.
+- **Integración HTTP**: `GET /families/:familyId/me/default-payment-method` → `200` con
+  `{ paymentMethodId, paymentMethod }`, ambos `null` si no hay predeterminado.
+
+### 33. GetFinancialItem
+
+Devuelve un movimiento de la familia por su id, o `null` si no existe o pertenece a otra familia.
+
+- **Actor**: no se expone por HTTP; es la consulta pública que usa `AI Assistance` para responder
+  un reintento de `ConfirmSuggestion` con el movimiento ya creado (idempotencia).
+- **Entrada**: `familyId`, `itemId`.
+- **Errores posibles**: ninguno propio.
+
 ## Resumen de errores nuevos a definir
 
 | Error | Casos de uso donde aparece | ¿Ya existe? |

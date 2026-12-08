@@ -7,6 +7,7 @@ import { UnparseableTextError } from "../../domain/errors/unparseable-text.error
 import type {
   ExpenseParsingCatalog,
   ExpenseParsingCatalogPort,
+  ParsingCategory,
 } from "../../domain/ports/expense-parsing-catalog.port.js";
 import type {
   FamilyContext,
@@ -19,20 +20,25 @@ import type { LlmClient, LlmJsonSchema } from "./llm/llm-client.js";
 const MAX_TITLE_LENGTH = 100;
 const MAX_COMPLETION_TOKENS = 1024;
 // La confianza que informa un modelo no es fiable: se deriva de lo que la app pudo resolver.
-const CONFIDENCE_WITH_CATEGORY = 0.8;
-const CONFIDENCE_WITHOUT_CATEGORY = 0.5;
+// Se suma en centésimas para evitar errores de coma flotante.
+const CONFIDENCE_BASE = 50;
+const CONFIDENCE_CATEGORY_BONUS = 30;
+const CONFIDENCE_TITLE_BONUS = 10;
+const CONFIDENCE_TAG_BONUS = 5;
+const CONFIDENCE_DOUBT_PENALTY = 10;
 
 const RESPONSE_SCHEMA: LlmJsonSchema = {
   name: "expense_suggestion",
   schema: {
     type: "object",
     additionalProperties: false,
-    required: ["type", "amount", "date", "categoryName", "title"],
+    required: ["type", "amount", "date", "categoryName", "tagName", "title"],
     properties: {
       type: { type: "string", enum: [SuggestionType.Expense, SuggestionType.Income] },
       amount: { type: ["string", "null"] },
       date: { type: ["string", "null"] },
       categoryName: { type: ["string", "null"] },
+      tagName: { type: ["string", "null"] },
       title: { type: ["string", "null"] },
     },
   },
@@ -43,6 +49,7 @@ type ModelAnswer = {
   amount: string | null;
   date: string | null;
   categoryName: string | null;
+  tagName?: string | null;
   title: string | null;
 };
 
@@ -54,7 +61,7 @@ type LlmNaturalLanguageParserOptions = {
 
 /**
  * Anticorruption layer entre un modelo de lenguaje y el dominio: el modelo solo recibe el
- * texto escrito, la fecha local, la moneda y los nombres de las categorías (nunca ids ni
+ * texto escrito, la fecha local, la moneda y los nombres de categorías y etiquetas (nunca ids ni
  * datos de personas), y su respuesta se valida antes de construir los Value Objects.
  */
 class LlmNaturalLanguageParser implements NaturalLanguageParserPort {
@@ -87,7 +94,10 @@ class LlmNaturalLanguageParser implements NaturalLanguageParserPort {
     const answer = parseAnswer(completion.text);
     if (answer.amount === null) throw new UnparseableTextError();
     const minorUnits = toMinorUnits(answer.amount, currency.exponent);
-    const categoryId = resolveCategoryId(catalog, answer.type, answer.categoryName);
+    const category = resolveCategory(catalog, answer.type, answer.categoryName);
+    const tagId = category ? resolveTagId(category, answer.tagName ?? null) : null;
+    const title = normalizeTitle(answer.title);
+    const date = resolveDate(answer.date, today, now);
 
     return ExpenseSuggestion.create({
       familyId: context.familyId,
@@ -95,20 +105,28 @@ class LlmNaturalLanguageParser implements NaturalLanguageParserPort {
       rawInput: text,
       suggestedType: answer.type,
       suggestedAmount: Money.ofMinor(minorUnits, currency),
-      suggestedCategoryId: categoryId,
-      suggestedTagId: null,
-      suggestedDate: TransactionDate.of(resolveDate(answer.date, today, now)),
-      suggestedTitle: normalizeTitle(answer.title),
-      confidence: ConfidenceScore.create(
-        categoryId === null ? CONFIDENCE_WITHOUT_CATEGORY : CONFIDENCE_WITH_CATEGORY,
-      ),
+      suggestedCategoryId: category?.id ?? null,
+      suggestedTagId: tagId,
+      suggestedDate: TransactionDate.of(date.value),
+      suggestedTitle: title,
+      confidence: deriveConfidence({
+        categoryResolved: category !== null,
+        unknownCategoryProposed: category === null && answer.categoryName !== null,
+        tagResolved: tagId !== null,
+        hasTitle: title !== null,
+        dateRejected: date.rejected,
+      }),
     });
   }
 }
 
 function buildSystemPrompt(today: string, currency: Currency, catalog: ExpenseParsingCatalog) {
   const namesOf = (type: SuggestionType) =>
-    catalog.categories.filter((category) => category.type === type).map((c) => c.name);
+    Object.fromEntries(
+      catalog.categories
+        .filter((category) => category.type === type)
+        .map((category) => [category.name, category.tags.map((tag) => tag.name)]),
+    );
   const categories = JSON.stringify({
     [SuggestionType.Expense]: namesOf(SuggestionType.Expense),
     [SuggestionType.Income]: namesOf(SuggestionType.Income),
@@ -127,7 +145,10 @@ function buildSystemPrompt(today: string, currency: Currency, catalog: ExpensePa
       '(p. ej. "15 lucas" es "15000").',
     "- date: la fecha del movimiento como YYYY-MM-DD, resolviendo palabras como ayer o el lunes; " +
       "null si el texto no la menciona.",
-    `- categoryName: exactamente uno de estos nombres, del tipo elegido, o null si ninguno encaja: ${categories}`,
+    "- categoryName: exactamente uno de los nombres de categoría del tipo elegido, o null si " +
+      `ninguno encaja. Por tipo, cada categoría con la lista de sus etiquetas: ${categories}`,
+    "- tagName: exactamente una de las etiquetas de la categoría elegida, o null si ninguna " +
+      "encaja o no hay categoría.",
     "- title: una descripción breve (máx. 60 caracteres) de qué fue, sin el monto; null si no hay.",
   ].join("\n");
 }
@@ -152,6 +173,7 @@ function isModelAnswer(value: unknown): value is ModelAnswer {
     nullableString(answer.amount) &&
     nullableString(answer.date) &&
     nullableString(answer.categoryName) &&
+    (answer.tagName === undefined || nullableString(answer.tagName)) &&
     nullableString(answer.title)
   );
 }
@@ -167,23 +189,63 @@ function toMinorUnits(amount: string, exponent: number): number {
   return minorUnits;
 }
 
-function resolveCategoryId(
+function resolveCategory(
   catalog: ExpenseParsingCatalog,
   type: SuggestionType,
   name: string | null,
-): string | null {
+): ParsingCategory | null {
   if (name === null) return null;
-  const wanted = name.trim().toLocaleLowerCase("es");
-  const match = catalog.categories.find(
-    (category) => category.type === type && category.name.toLocaleLowerCase("es") === wanted,
+  const wanted = normalizeName(name);
+  return (
+    catalog.categories.find(
+      (category) => category.type === type && normalizeName(category.name) === wanted,
+    ) ?? null
   );
-  return match?.id ?? null;
+}
+
+function resolveTagId(category: ParsingCategory, name: string | null): string | null {
+  if (name === null) return null;
+  const wanted = normalizeName(name);
+  return category.tags.find((tag) => normalizeName(tag.name) === wanted)?.id ?? null;
+}
+
+function normalizeName(name: string): string {
+  return name.trim().toLocaleLowerCase("es");
+}
+
+type ConfidenceSignals = {
+  categoryResolved: boolean;
+  /** El modelo nombró una categoría que no existe: señal de que interpretó mal el texto. */
+  unknownCategoryProposed: boolean;
+  tagResolved: boolean;
+  hasTitle: boolean;
+  /** El modelo dio una fecha inválida o futura y se usó hoy. */
+  dateRejected: boolean;
+};
+
+/**
+ * Confianza graduada según lo que se pudo resolver. Sin categoría nunca supera 0,6 y con
+ * categoría nunca baja de 0,7, así que un umbral de 0,7 sigue separando ambos casos.
+ */
+function deriveConfidence(signals: ConfidenceSignals): ConfidenceScore {
+  let hundredths = CONFIDENCE_BASE;
+  if (signals.categoryResolved) hundredths += CONFIDENCE_CATEGORY_BONUS;
+  if (signals.tagResolved) hundredths += CONFIDENCE_TAG_BONUS;
+  if (signals.hasTitle) hundredths += CONFIDENCE_TITLE_BONUS;
+  if (signals.unknownCategoryProposed) hundredths -= CONFIDENCE_DOUBT_PENALTY;
+  if (signals.dateRejected) hundredths -= CONFIDENCE_DOUBT_PENALTY;
+  return ConfidenceScore.create(hundredths / 100);
 }
 
 /** Hoy usa el instante actual; un día pasado, las 12:00 UTC; una fecha inválida o futura, hoy. */
-function resolveDate(date: string | null, today: string, now: Date): Date {
-  if (date === null || date === today || !isCalendarDate(date) || date > today) return now;
-  return new Date(`${date}T12:00:00.000Z`);
+function resolveDate(
+  date: string | null,
+  today: string,
+  now: Date,
+): { value: Date; rejected: boolean } {
+  if (date === null || date === today) return { value: now, rejected: false };
+  if (!isCalendarDate(date) || date > today) return { value: now, rejected: true };
+  return { value: new Date(`${date}T12:00:00.000Z`), rejected: false };
 }
 
 function isCalendarDate(value: string): boolean {

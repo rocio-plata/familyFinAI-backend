@@ -7,6 +7,7 @@ import type { GetFamilyMembershipQuery } from "../family-access/application/quer
 import { FamilyId } from "../family-access/domain/value-objects/family-id.js";
 import type { CreateFinancialItemUseCase } from "../financial-tracking/application/commands/create-financial-item.usecase.js";
 import type { GetCategoriesQuery } from "../financial-tracking/application/queries/get-categories.query.js";
+import type { GetFinancialItemQuery } from "../financial-tracking/application/queries/get-financial-item.query.js";
 import { ConfirmSuggestionUseCase } from "./application/commands/confirm-suggestion.usecase.js";
 import { DiscardSuggestionUseCase } from "./application/commands/discard-suggestion.usecase.js";
 import { ParseNaturalLanguageExpenseUseCase } from "./application/commands/parse-natural-language-expense.usecase.js";
@@ -33,6 +34,7 @@ interface AiAssistanceModuleDependencies {
   getFamilyMembershipQuery: GetFamilyMembershipQuery;
   getFamilyDefaultCurrencyQuery: GetFamilyDefaultCurrencyQuery;
   createFinancialItemUseCase: CreateFinancialItemUseCase;
+  getFinancialItemQuery: GetFinancialItemQuery;
   aiUsageRepository?: AiUsageRepository;
   /** Sin cliente se usan los adaptadores deterministas (`AI_PROVIDER=fake`). */
   llmClient?: LlmClient | undefined;
@@ -86,6 +88,7 @@ function buildAiAssistanceModule(deps: AiAssistanceModuleDependencies): AiAssist
     confirmSuggestion: new ConfirmSuggestionUseCase(
       deps.suggestionRepository,
       deps.createFinancialItemUseCase,
+      deps.getFinancialItemQuery,
       deps.merchantCategoryHistoryRepository,
       deps.eventBus,
     ),
@@ -114,11 +117,11 @@ function buildAiAssistanceModule(deps: AiAssistanceModuleDependencies): AiAssist
 function buildNaturalLanguageParser(
   deps: AiAssistanceModuleDependencies,
 ): NaturalLanguageParserPort {
-  if (!deps.llmClient) return new FakeNaturalLanguageParser();
   const catalog = new FinancialTrackingExpenseParsingCatalog(
     deps.getCategoriesQuery,
     deps.getFamilyDefaultCurrencyQuery,
   );
+  if (!deps.llmClient) return new FakeNaturalLanguageParser(catalog);
   return new LlmNaturalLanguageParser(deps.llmClient, catalog, { timeZone: AI_USAGE_TIMEZONE });
 }
 

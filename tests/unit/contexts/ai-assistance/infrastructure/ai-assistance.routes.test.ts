@@ -12,6 +12,10 @@ import { FakeNaturalLanguageParser } from "../../../../../src/contexts/ai-assist
 import { FakeReceiptScanner } from "../../../../../src/contexts/ai-assistance/infrastructure/providers/fake-receipt-scanner.adapter.js";
 import { FamilyId } from "../../../../../src/contexts/family-access/domain/value-objects/family-id.js";
 import { UserId } from "../../../../../src/contexts/family-access/domain/value-objects/user-id.js";
+import { FinancialItem } from "../../../../../src/contexts/financial-tracking/domain/entities/financial-item.js";
+import { CategoryAssignment } from "../../../../../src/contexts/financial-tracking/domain/value-objects/category-assignment.js";
+import { FinancialItemType } from "../../../../../src/contexts/financial-tracking/domain/value-objects/financial-item-type.js";
+import { PaymentMethodId } from "../../../../../src/contexts/financial-tracking/domain/value-objects/payment-method-id.js";
 import { registerErrorHandler } from "../../../../../src/platform/http/error-handler.js";
 import { FakeEventBus } from "../../../shared/doubles/fake-event-bus.js";
 import { InMemoryMerchantCategoryHistoryRepository } from "../doubles/in-memory-merchant-category-history.repository.js";
@@ -26,21 +30,17 @@ async function createApp() {
   const historyRepository = new InMemoryMerchantCategoryHistoryRepository();
   const eventBus = new FakeEventBus();
   const categoryLookup = { findByNameHint: async () => categoryId };
+  const createdItems = new Map<string, FinancialItem>();
   const createFinancialItem = {
-    execute: async (input: ConfirmedSuggestionCommand) => ({
-      id: { toString: () => "44444444-4444-4444-8444-444444444444" },
-      type: "EXPENSE",
-      amount: input.amount,
-      categoryAssignment: {
-        categoryId: input.categoryId,
-        tagId: input.tagId,
-      },
-      paymentMethodId: undefined,
-      title: input.title,
-      note: null,
-      occurredOn: input.occurredOn,
-      createdAt: new Date("2026-10-17T00:00:00.000Z"),
-    }),
+    execute: async (input: ConfirmedSuggestionCommand) => {
+      const item = toFakeItem(input);
+      createdItems.set(item.id.toString(), item);
+      return item;
+    },
+  };
+  const financialItemLookup = {
+    execute: async (input: { itemId: { toString(): string } }) =>
+      createdItems.get(input.itemId.toString()) ?? null,
   };
   const app = Fastify({ logger: false });
   registerErrorHandler(app);
@@ -65,13 +65,30 @@ async function createApp() {
     confirmSuggestionUseCase: new ConfirmSuggestionUseCase(
       suggestionRepository,
       createFinancialItem,
+      financialItemLookup,
       historyRepository,
       eventBus,
     ),
     discardSuggestionUseCase: new DiscardSuggestionUseCase(suggestionRepository, eventBus),
   });
   await app.ready();
-  return { app, suggestionRepository, historyRepository };
+  return { app, suggestionRepository, historyRepository, createdItems };
+}
+
+function toFakeItem(input: ConfirmedSuggestionCommand): FinancialItem {
+  return FinancialItem.create(
+    {
+      familyId: input.familyId,
+      recordedBy: input.recordedBy,
+      paymentMethodId: input.paymentMethodId ?? PaymentMethodId.generate(),
+      amount: input.amount,
+      category: CategoryAssignment.of(input.categoryId, input.tagId),
+      title: input.title,
+      occurredOn: input.occurredOn,
+      ...(input.note ? { note: input.note } : {}),
+    },
+    FinancialItemType.Expense,
+  );
 }
 
 describe("AI Assistance HTTP routes", () => {
@@ -158,6 +175,130 @@ describe("AI Assistance HTTP routes", () => {
     await app.close();
   });
 
+  test("la sugerencia de texto informa el tipo propuesto", async () => {
+    const { app } = await createApp();
+
+    const response = await app.inject({
+      method: "POST",
+      url: `/families/${familyId}/suggestions/text`,
+      payload: { rawText: "Gasté $25.000 en bencina" },
+    });
+
+    assert.equal(response.statusCode, 201);
+    assert.equal(response.json().type, "EXPENSE");
+    await app.close();
+  });
+
+  test("confirma con medio de pago y observación", async () => {
+    const { app } = await createApp();
+    const created = await app.inject({
+      method: "POST",
+      url: `/families/${familyId}/suggestions/text`,
+      payload: { rawText: "Gasté $25.000" },
+    });
+    const paymentMethodId = "55555555-5555-4555-8555-555555555555";
+
+    const confirmed = await app.inject({
+      method: "POST",
+      url: `/families/${familyId}/suggestions/${created.json().id}/confirm`,
+      payload: { categoryId, title: "Bencina", paymentMethodId, note: "Viaje a la costa" },
+    });
+
+    assert.equal(confirmed.statusCode, 201);
+    assert.equal(confirmed.json().paymentMethodId, paymentMethodId);
+    assert.equal(confirmed.json().note, "Viaje a la costa");
+    await app.close();
+  });
+
+  test("rechaza un medio de pago vacío o una observación que no es texto", async () => {
+    const { app } = await createApp();
+    const created = await app.inject({
+      method: "POST",
+      url: `/families/${familyId}/suggestions/text`,
+      payload: { rawText: "Gasté $25.000" },
+    });
+    const url = `/families/${familyId}/suggestions/${created.json().id}/confirm`;
+
+    for (const payload of [
+      { categoryId, title: "Bencina", paymentMethodId: "" },
+      { categoryId, title: "Bencina", note: { text: "x" } },
+    ]) {
+      const response = await app.inject({ method: "POST", url, payload });
+      assert.equal(response.statusCode, 400);
+      assert.equal(response.json().error, "HTTP.INVALID_REQUEST_BODY");
+    }
+    await app.close();
+  });
+
+  test("un monto editado sin moneda usa la moneda de la sugerencia", async () => {
+    const { app } = await createApp();
+    const created = await app.inject({
+      method: "POST",
+      url: `/families/${familyId}/suggestions/text`,
+      payload: { rawText: "Gasté $25.000" },
+    });
+
+    const confirmed = await app.inject({
+      method: "POST",
+      url: `/families/${familyId}/suggestions/${created.json().id}/confirm`,
+      payload: { categoryId, title: "Bencina", amount: 30000 },
+    });
+
+    assert.equal(confirmed.statusCode, 201);
+    assert.deepEqual(confirmed.json().amount, { amount: 30000, currency: "CLP" });
+    await app.close();
+  });
+
+  test("un reintento de confirmación responde el mismo movimiento", async () => {
+    const { app, createdItems } = await createApp();
+    const created = await app.inject({
+      method: "POST",
+      url: `/families/${familyId}/suggestions/text`,
+      payload: { rawText: "Gasté $25.000" },
+    });
+    const request = {
+      method: "POST" as const,
+      url: `/families/${familyId}/suggestions/${created.json().id}/confirm`,
+      payload: { categoryId, title: "Bencina" },
+    };
+
+    const first = await app.inject(request);
+    const retry = await app.inject(request);
+
+    assert.equal(retry.statusCode, 201);
+    assert.equal(retry.json().id, first.json().id);
+    assert.equal(createdItems.size, 1);
+    await app.close();
+  });
+
+  test("rechaza una imagen no admitida con un código AI_ASSISTANCE", async () => {
+    const { app } = await createApp();
+    const boundary = "ai-assistance-boundary";
+    const payload = Buffer.concat([
+      Buffer.from(
+        `${[
+          `--${boundary}`,
+          'Content-Disposition: form-data; name="file"; filename="recibo.gif"',
+          "Content-Type: image/gif",
+          "",
+        ].join("\r\n")}\r\n`,
+      ),
+      Buffer.from("GIF89a"),
+      Buffer.from(`\r\n--${boundary}--\r\n`),
+    ]);
+
+    const response = await app.inject({
+      method: "POST",
+      url: `/families/${familyId}/suggestions/receipt`,
+      headers: { "content-type": `multipart/form-data; boundary=${boundary}` },
+      payload,
+    });
+
+    assert.equal(response.statusCode, 400);
+    assert.equal(response.json().error, "AI_ASSISTANCE.UNSUPPORTED_IMAGE_TYPE");
+    await app.close();
+  });
+
   test("rechaza un body de texto inválido", async () => {
     const { app } = await createApp();
 
@@ -193,6 +334,7 @@ async function createAppDependencies() {
     confirmSuggestionUseCase: new ConfirmSuggestionUseCase(
       suggestionRepository,
       { execute: async () => undefined },
+      { execute: async () => null },
       historyRepository,
       eventBus,
     ),

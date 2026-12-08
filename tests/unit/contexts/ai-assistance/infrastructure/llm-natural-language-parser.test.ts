@@ -19,6 +19,8 @@ const context = {
 const supermercadoId = "33333333-3333-4333-8333-333333333333";
 const sueldoId = "44444444-4444-4444-8444-444444444444";
 const transporteId = "55555555-5555-4555-8555-555555555555";
+const frutasId = "66666666-6666-4666-8666-666666666666";
+const bencinaId = "77777777-7777-4777-8777-777777777777";
 
 // 2026-06-15 02:00 UTC es el 14 de junio a las 22:00 en Santiago (UTC-4)
 const now = new Date("2026-06-15T02:00:00.000Z");
@@ -40,6 +42,7 @@ function modelAnswer(overrides: Record<string, unknown> = {}) {
     amount: "15000",
     date: null,
     categoryName: null,
+    tagName: null,
     title: null,
     ...overrides,
   };
@@ -55,9 +58,19 @@ describe("LlmNaturalLanguageParser", () => {
     catalog = new StaticCatalog({
       currency: "CLP",
       categories: [
-        { id: supermercadoId, name: "Supermercado", type: SuggestionType.Expense },
-        { id: transporteId, name: "Transporte", type: SuggestionType.Expense },
-        { id: sueldoId, name: "Sueldo", type: SuggestionType.Income },
+        {
+          id: supermercadoId,
+          name: "Supermercado",
+          type: SuggestionType.Expense,
+          tags: [{ id: frutasId, name: "Frutas" }],
+        },
+        {
+          id: transporteId,
+          name: "Transporte",
+          type: SuggestionType.Expense,
+          tags: [{ id: bencinaId, name: "Bencina" }],
+        },
+        { id: sueldoId, name: "Sueldo", type: SuggestionType.Income, tags: [] },
       ],
     });
     parser = new LlmNaturalLanguageParser(llm, catalog, {
@@ -87,7 +100,7 @@ describe("LlmNaturalLanguageParser", () => {
     await parser.parse("15 lucas en el súper", context);
 
     const sent = JSON.stringify(llm.requests[0]);
-    for (const id of [supermercadoId, sueldoId, context.familyId, context.requestedBy]) {
+    for (const id of [supermercadoId, sueldoId, frutasId, context.familyId, context.requestedBy]) {
       assert.equal(sent.includes(id), false, `se envió ${id}`);
     }
   });
@@ -196,15 +209,75 @@ describe("LlmNaturalLanguageParser", () => {
     assert.equal((await parser.parse("15 lucas", context)).suggestedTitle, null);
   });
 
-  test("no pide la confianza al modelo: la calcula según si encontró la categoría", async () => {
-    llm.replyWithJson(modelAnswer({ categoryName: "Supermercado" }));
-    assert.equal((await parser.parse("15 lucas en el súper", context)).confidence.value, 0.8);
+  test("envía al modelo las etiquetas de cada categoría", async () => {
+    llm.replyWithJson(modelAnswer());
 
-    llm.replyWithJson(modelAnswer({ categoryName: null }));
-    assert.equal((await parser.parse("15 lucas", context)).confidence.value, 0.5);
+    await parser.parse("15 lucas en fruta", context);
+
+    const system = llm.requests[0]?.system ?? "";
+    assert.match(system, /Frutas/);
+    assert.match(system, /Bencina/);
+    const schema = llm.requests[0]?.jsonSchema?.schema as { required: string[] };
+    assert(schema.required.includes("tagName"));
+  });
+
+  test("propone la etiqueta de la categoría elegida", async () => {
+    llm.replyWithJson(modelAnswer({ categoryName: "Supermercado", tagName: "frutas" }));
+
+    const suggestion = await parser.parse("15 lucas en fruta en el súper", context);
+
+    assert.equal(suggestion.suggestedCategoryId, supermercadoId);
+    assert.equal(suggestion.suggestedTagId, frutasId);
+  });
+
+  test("no propone una etiqueta de otra categoría, inexistente o sin categoría", async () => {
+    for (const answer of [
+      { categoryName: "Supermercado", tagName: "Bencina" },
+      { categoryName: "Supermercado", tagName: "Verduras" },
+      { categoryName: null, tagName: "Frutas" },
+    ]) {
+      llm.replyWithJson(modelAnswer(answer));
+      const suggestion = await parser.parse("15 lucas", context);
+      assert.equal(suggestion.suggestedTagId, null, JSON.stringify(answer));
+    }
+  });
+
+  test("tolera una respuesta sin tagName", async () => {
+    const { tagName: _omitted, ...withoutTag } = modelAnswer({ categoryName: "Supermercado" });
+    llm.replyWithJson(withoutTag);
+
+    const suggestion = await parser.parse("15 lucas en el súper", context);
+
+    assert.equal(suggestion.suggestedTagId, null);
+  });
+
+  test("no pide la confianza al modelo: la gradúa según lo que pudo resolver", async () => {
+    const cases: Array<[Record<string, unknown>, number]> = [
+      [{}, 0.5],
+      [{ title: "Compra" }, 0.6],
+      [{ categoryName: "Mascotas" }, 0.4],
+      [{ date: "2026-12-31" }, 0.4],
+      [{ categoryName: "Supermercado" }, 0.8],
+      [{ categoryName: "Supermercado", title: "Compra" }, 0.9],
+      [{ categoryName: "Supermercado", tagName: "Frutas", title: "Fruta" }, 0.95],
+    ];
+    for (const [overrides, expected] of cases) {
+      llm.replyWithJson(modelAnswer(overrides));
+      const suggestion = await parser.parse("15 lucas", context);
+      assert.equal(suggestion.confidence.value, expected, JSON.stringify(overrides));
+    }
 
     const schema = llm.requests[0]?.jsonSchema?.schema as { properties: Record<string, unknown> };
     assert.equal("confidence" in schema.properties, false);
+  });
+
+  test("una sugerencia sin categoría nunca supera la confianza de una con categoría", async () => {
+    llm.replyWithJson(modelAnswer({ title: "Compra" }));
+    const withoutCategory = await parser.parse("15 lucas", context);
+    llm.replyWithJson(modelAnswer({ categoryName: "Supermercado", date: "2026-12-31" }));
+    const withCategory = await parser.parse("15 lucas", context);
+
+    assert(withoutCategory.confidence.value < withCategory.confidence.value);
   });
 
   test("ignora campos de más en la respuesta del modelo", async () => {
