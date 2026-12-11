@@ -149,3 +149,66 @@ describe("describeAiProviderConfig", () => {
     );
   });
 });
+
+describe("resolveAiProviderConfig para recibos", () => {
+  const resolve = (env: Record<string, string>) => resolveAiProviderConfig(env, "receipt");
+
+  test("es independiente del proveedor de texto: sin AI_RECEIPT_PROVIDER es fake", () => {
+    assert.equal(resolve({ AI_PROVIDER: "groq", GROQ_API_KEY: "k" }), undefined);
+  });
+
+  test("permite proveedores distintos para texto y recibo", () => {
+    const env = {
+      AI_PROVIDER: "groq",
+      AI_RECEIPT_PROVIDER: "gemini",
+      GROQ_API_KEY: "g",
+      GEMINI_API_KEY: "m",
+    };
+
+    assert.equal(resolveAiProviderConfig(env)?.provider, "groq");
+    assert.equal(resolve(env)?.provider, "gemini");
+    assert.equal(resolve(env)?.apiKey, "m");
+  });
+
+  test("el modelo, razonamiento y timeout del recibo no salen de las variables de texto", () => {
+    const config = resolve({
+      AI_RECEIPT_PROVIDER: "groq",
+      GROQ_API_KEY: "k",
+      GROQ_MODEL: "openai/gpt-oss-120b",
+      GROQ_REASONING_EFFORT: "high",
+      GROQ_TIMEOUT_MS: "1000",
+    });
+
+    assert.equal(config?.model, "qwen/qwen3.8-27b");
+    assert.equal(config?.reasoningEffort, "none");
+    assert.equal(config?.timeoutMs, 30000);
+  });
+
+  test("toma las variables propias del recibo sin afectar al texto", () => {
+    const env = {
+      AI_PROVIDER: "gemini",
+      AI_RECEIPT_PROVIDER: "gemini",
+      GEMINI_API_KEY: "k",
+      GEMINI_RECEIPT_MODEL: "gemini-3.8-pro",
+      GEMINI_RECEIPT_TIMEOUT_MS: "45000",
+    };
+
+    assert.equal(resolve(env)?.model, "gemini-3.8-pro");
+    assert.equal(resolve(env)?.reasoningEffort, "low");
+    assert.equal(resolve(env)?.timeoutMs, 45000);
+    assert.equal(resolveAiProviderConfig(env)?.model, "gemini-3.5-flash-lite");
+  });
+
+  test("exige la API key del proveedor y rechaza proveedores o variables inválidos", () => {
+    assert.throws(() => resolve({ AI_RECEIPT_PROVIDER: "groq" }), /GROQ_API_KEY/);
+    assert.throws(() => resolve({ AI_RECEIPT_PROVIDER: "x" }), /AI_RECEIPT_PROVIDER/);
+    assert.throws(
+      () => resolve({ AI_RECEIPT_PROVIDER: "groq", GROQ_API_KEY: "k", AI_RECEIPT_MODEL: "m" }),
+      /GROQ_RECEIPT_MODEL/,
+    );
+  });
+
+  test("el resumen del arranque nombra la variable de recibos", () => {
+    assert.match(describeAiProviderConfig(undefined, "receipt"), /AI_RECEIPT_PROVIDER=fake/);
+  });
+});

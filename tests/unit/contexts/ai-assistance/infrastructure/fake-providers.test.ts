@@ -66,40 +66,39 @@ describe("FakeNaturalLanguageParser", () => {
 });
 
 describe("FakeReceiptScanner", () => {
-  test("devuelve un resultado neutral determinista desde los metadatos de la imagen", async () => {
-    const scanner = new FakeReceiptScanner();
-
-    const result = await scanner.scan(
-      {
-        reference: "receipts/jumbo-25000.jpg",
-        contentType: "image/jpeg",
-        sizeInBytes: 25000,
-      },
-      context,
-    );
-
-    assert.equal(result.merchantName, "Jumbo");
-    assert.equal(result.totalAmount, 25000);
-    assert.equal(result.currency, "CLP");
-    assert(result.date instanceof Date);
-    assert.equal(result.suggestedCategoryHint, null);
+  const image = (reference: string) => ({
+    reference,
+    contentType: "image/jpeg",
+    content: new Uint8Array([0xff, 0xd8, 0xff]),
   });
 
-  test("usa valores seguros cuando la referencia no contiene un nombre de comercio", async () => {
+  test("devuelve un resultado determinista desde el nombre del archivo", async () => {
     const scanner = new FakeReceiptScanner();
 
-    const result = await scanner.scan(
-      {
-        reference: "receipt.jpg",
-        contentType: "image/jpeg",
-        sizeInBytes: 0,
-      },
-      context,
-    );
+    const result = await scanner.scan(image("receipts/jumbo-25000.jpg"), context);
 
-    assert.equal(result.merchantName, "Comercio desconocido");
-    assert.equal(result.totalAmount, 1);
+    assert.equal(result.merchantName, "Jumbo");
+    assert.equal(result.amountMinorUnits, 25000);
     assert.equal(result.currency, "CLP");
-    assert.equal(result.date, null);
+    assert(result.date instanceof Date);
+    assert.equal(result.categoryId, null);
+  });
+
+  test("usa la moneda de la familia y guarda el monto en su unidad menor", async () => {
+    const scanner = new FakeReceiptScanner(new CurrencyOnlyCatalog("USD"));
+
+    const result = await scanner.scan(image("cafe-15,50.jpg"), context);
+
+    assert.equal(result.currency, "USD");
+    assert.equal(result.amountMinorUnits, 1550);
+  });
+
+  test("con un nombre genérico no inventa comercio y usa un monto fijo", async () => {
+    const scanner = new FakeReceiptScanner();
+
+    const result = await scanner.scan(image("receipt.jpg"), context);
+
+    assert.equal(result.merchantName, null);
+    assert.equal(result.amountMinorUnits, 1000);
   });
 });

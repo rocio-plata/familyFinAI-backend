@@ -7,7 +7,6 @@ import { UnparseableTextError } from "../../domain/errors/unparseable-text.error
 import type {
   ExpenseParsingCatalog,
   ExpenseParsingCatalogPort,
-  ParsingCategory,
 } from "../../domain/ports/expense-parsing-catalog.port.js";
 import type {
   FamilyContext,
@@ -16,6 +15,13 @@ import type {
 import { ConfidenceScore } from "../../domain/value-objects/confidence-score.js";
 import { SuggestionType } from "../../domain/value-objects/suggestion-type.js";
 import type { LlmClient, LlmJsonSchema } from "./llm/llm-client.js";
+import {
+  localDate,
+  resolveCategory,
+  resolveDate,
+  resolveTagId,
+  toMinorUnits,
+} from "./llm-answer.js";
 
 const MAX_TITLE_LENGTH = 100;
 const MAX_COMPLETION_TOKENS = 1024;
@@ -94,6 +100,7 @@ class LlmNaturalLanguageParser implements NaturalLanguageParserPort {
     const answer = parseAnswer(completion.text);
     if (answer.amount === null) throw new UnparseableTextError();
     const minorUnits = toMinorUnits(answer.amount, currency.exponent);
+    if (minorUnits === null) throw new UnparseableTextError();
     const category = resolveCategory(catalog, answer.type, answer.categoryName);
     const tagId = category ? resolveTagId(category, answer.tagName ?? null) : null;
     const title = normalizeTitle(answer.title);
@@ -178,41 +185,6 @@ function isModelAnswer(value: unknown): value is ModelAnswer {
   );
 }
 
-function toMinorUnits(amount: string, exponent: number): number {
-  const match = amount.trim().match(/^(\d{1,15})(?:\.(\d+))?$/);
-  if (!match?.[1]) throw new UnparseableTextError();
-  const fraction = match[2] ?? "";
-  if (fraction.length > exponent) throw new UnparseableTextError();
-
-  const minorUnits = Number(match[1] + fraction.padEnd(exponent, "0"));
-  if (!Number.isSafeInteger(minorUnits) || minorUnits <= 0) throw new UnparseableTextError();
-  return minorUnits;
-}
-
-function resolveCategory(
-  catalog: ExpenseParsingCatalog,
-  type: SuggestionType,
-  name: string | null,
-): ParsingCategory | null {
-  if (name === null) return null;
-  const wanted = normalizeName(name);
-  return (
-    catalog.categories.find(
-      (category) => category.type === type && normalizeName(category.name) === wanted,
-    ) ?? null
-  );
-}
-
-function resolveTagId(category: ParsingCategory, name: string | null): string | null {
-  if (name === null) return null;
-  const wanted = normalizeName(name);
-  return category.tags.find((tag) => normalizeName(tag.name) === wanted)?.id ?? null;
-}
-
-function normalizeName(name: string): string {
-  return name.trim().toLocaleLowerCase("es");
-}
-
 type ConfidenceSignals = {
   categoryResolved: boolean;
   /** El modelo nombró una categoría que no existe: señal de que interpretó mal el texto. */
@@ -235,32 +207,6 @@ function deriveConfidence(signals: ConfidenceSignals): ConfidenceScore {
   if (signals.unknownCategoryProposed) hundredths -= CONFIDENCE_DOUBT_PENALTY;
   if (signals.dateRejected) hundredths -= CONFIDENCE_DOUBT_PENALTY;
   return ConfidenceScore.create(hundredths / 100);
-}
-
-/** Hoy usa el instante actual; un día pasado, las 12:00 UTC; una fecha inválida o futura, hoy. */
-function resolveDate(
-  date: string | null,
-  today: string,
-  now: Date,
-): { value: Date; rejected: boolean } {
-  if (date === null || date === today) return { value: now, rejected: false };
-  if (!isCalendarDate(date) || date > today) return { value: now, rejected: true };
-  return { value: new Date(`${date}T12:00:00.000Z`), rejected: false };
-}
-
-function isCalendarDate(value: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const parsed = new Date(`${value}T00:00:00.000Z`);
-  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(value);
-}
-
-function localDate(instant: Date, timeZone: string): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(instant);
 }
 
 function normalizeTitle(title: string | null): string | null {

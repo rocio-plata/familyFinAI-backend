@@ -53,7 +53,9 @@ Este documento reúne la situación real del repositorio y clasifica cada punto 
 - [ ] Medir la calidad del parser con Groq y con Gemini sobre textos reales, elegir el proveedor y fijar el modelo (`GROQ_MODEL` / `GEMINI_MODEL`). Fijar `AI_PROVIDER` en producción (sigue `fake` por defecto; BG-01 de la spec 015 de la app).
 - [ ] Proteger `confirm` frente a dos confirmaciones **simultáneas** de la misma sugerencia (hoy la idempotencia cubre reintentos secuenciales; requeriría bloquear la fila o una restricción única sobre `confirmed_item_id`).
 - [x] Probar Gemini contra la API real (2026-12-07, `gemini-3.5-flash-lite`, razonamiento `low`): monto, fecha relativa ("ayer"), categoría y tipo correctos en 5 textos con modismos chilenos ("15 lucas", "23 mil", "1.250.000"); un texto sin datos financieros da `UNPARSEABLE_TEXT`. Latencia típica de 0,7 a 1,4 s (un pico de 5,6 s).
-- [ ] Proveedor real para `ScanReceipt` (sigue con `FakeReceiptScanner`).
+- [x] Proveedor real para `ScanReceipt` (BG-01 a BG-05 de la spec 017-ai-receipt-entry de la app): `LlmReceiptScanner` sobre Groq o Gemini, configurado con `AI_RECEIPT_PROVIDER` independiente del texto; moneda de la familia, categoría y etiqueta, confianza graduada y 503 documentado.
+- [ ] Probar la lectura de recibos con fotos reales en Groq y Gemini, y fijar `AI_RECEIPT_PROVIDER` en producción (sigue `fake` por defecto). El modelo de visión por defecto de Groq está en "preview".
+- [ ] Informar en la app que la foto del recibo se envía a un proveedor externo.
 - [ ] Informar en la app que el texto de una sugerencia se envía a un proveedor externo cuando `AI_PROVIDER` es `groq` o `gemini`.
 - [x] Rate limiting de uso de IA: `AiUsagePolicy` (30 sugerencias diarias por usuario, `AI_DAILY_LIMIT`/`AI_USAGE_TIMEZONE`), `GET /families/:familyId/ai-usage` y `AI_ASSISTANCE.USAGE_LIMIT_EXCEEDED` (429).
 

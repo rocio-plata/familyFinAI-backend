@@ -23,7 +23,8 @@ ConfirmSuggestionUseCase ── llama a ──▶ CreateFinancialItemUseCase (de
                                                   ▼
                                          FinancialItem creado (dominio real)
 
-Para recibos, `ScanReceiptUseCase` consulta primero `MerchantCategoryHistory` y,
-si no hay asociación conocida, usa `FakeReceiptScanner`, resuelve la categoría y
-crea una única `ReceiptSuggestion`. Los adaptadores reales de IA quedan para una
-fase posterior.
+Para recibos, `ScanReceiptUseCase` lee la imagen con `ReceiptScannerPort`
+(`LlmReceiptScanner` si `AI_RECEIPT_PROVIDER` es `groq` o `gemini`; `FakeReceiptScanner`
+por defecto), aplica la categoría que la familia confirmó antes para ese comercio
+(`MerchantCategoryHistory`) y crea una única `ReceiptSuggestion`. El proveedor de
+recibos se configura aparte del de texto (`AI_PROVIDER`).

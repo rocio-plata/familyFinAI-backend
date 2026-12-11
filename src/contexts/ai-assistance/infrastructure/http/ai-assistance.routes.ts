@@ -130,7 +130,7 @@ function registerAiAssistanceRoutes(
         image: {
           reference: file.filename,
           contentType: file.mimetype,
-          sizeInBytes: buffer.length,
+          content: buffer,
         },
       });
       return reply.code(201).send(serializeSuggestion(suggestion));

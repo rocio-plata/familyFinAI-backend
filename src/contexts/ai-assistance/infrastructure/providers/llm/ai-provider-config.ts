@@ -1,10 +1,10 @@
 // src/contexts/ai-assistance/infrastructure/providers/llm/ai-provider-config.ts
 
 /**
- * Configuración genérica del proveedor de IA activo. No se lee de variables genéricas
- * (`AI_MODEL`, `AI_REASONING_EFFORT`): se deriva de `AI_PROVIDER` y de las variables propias
- * de ese proveedor (`<PREFIJO>_MODEL`, `<PREFIJO>_REASONING_EFFORT`, ...). Así, cambiar de
- * proveedor es cambiar solo `AI_PROVIDER`, y un modelo de un proveedor nunca se envía a otro.
+ * Configuración genérica de un proveedor de IA. El texto (`AI_PROVIDER`) y los recibos
+ * (`AI_RECEIPT_PROVIDER`) se eligen por separado. No se lee de variables genéricas
+ * (`AI_MODEL`, ...): se deriva de las variables propias del proveedor (`<PREFIJO>_MODEL`,
+ * `<PREFIJO>_RECEIPT_MODEL`, ...), de modo que un modelo de un proveedor nunca se envía a otro.
  */
 type AiProviderConfig = {
   provider: AiProviderName;
@@ -15,74 +15,118 @@ type AiProviderConfig = {
   timeoutMs: number | undefined;
 };
 
-type ProviderDefinition = {
-  envPrefix: string;
+type ProviderModel = {
   defaultModel: string;
   defaultReasoningEffort(model: string): string | undefined;
+};
+
+type ProviderDefinition = {
+  envPrefix: string;
+  text: ProviderModel;
+  /** Los recibos necesitan un modelo que lea imágenes. */
+  receipt: ProviderModel;
+};
+
+/** Cada capacidad elige su proveedor y modelo por separado. */
+type AiCapability = "text" | "receipt";
+
+const CAPABILITIES = {
+  text: {
+    providerVariable: "AI_PROVIDER",
+    derivedVariables: ["AI_MODEL", "AI_REASONING_EFFORT"],
+    infix: "",
+    defaultTimeoutMs: undefined,
+  },
+  receipt: {
+    providerVariable: "AI_RECEIPT_PROVIDER",
+    derivedVariables: ["AI_RECEIPT_MODEL", "AI_RECEIPT_REASONING_EFFORT"],
+    infix: "RECEIPT_",
+    // leer una imagen tarda más que una frase
+    defaultTimeoutMs: 30_000,
+  },
+} as const;
+
+// `thinkingLevel` solo existe desde Gemini 3 (los 2.x responden error). Los flash-lite ya
+// razonan lo mínimo por defecto; `low` es el nivel común a todos los demás.
+const geminiModel: ProviderModel = {
+  // gemini-2.5-flash está deprecado (Google lo redirige a este); flash-lite es el más rápido
+  defaultModel: "gemini-3.5-flash-lite",
+  defaultReasoningEffort: (model) =>
+    /^gemini-([3-9]|\d{2,})/.test(model) && !model.includes("flash-lite") ? "low" : undefined,
 };
 
 // Para añadir un proveedor: una entrada aquí y su cliente en `createLlmClient`.
 const PROVIDERS = {
   groq: {
     envPrefix: "GROQ",
-    defaultModel: "openai/gpt-oss-20b",
-    // gpt-oss razona con `medium` por defecto: de 6 a 23 s por petición en la primera prueba
-    defaultReasoningEffort: (model) => (model.startsWith("openai/gpt-oss") ? "low" : undefined),
+    text: {
+      defaultModel: "openai/gpt-oss-20b",
+      // gpt-oss razona con `medium` por defecto: de 6 a 23 s por petición en la primera prueba
+      defaultReasoningEffort: (model) => (model.startsWith("openai/gpt-oss") ? "low" : undefined),
+    },
+    receipt: {
+      // modelo en "preview" en Groq: puede retirarse con poco aviso
+      defaultModel: "qwen/qwen3.8-27b",
+      defaultReasoningEffort: (model) => (model.startsWith("qwen/") ? "none" : undefined),
+    },
   },
-  gemini: {
-    envPrefix: "GEMINI",
-    // gemini-2.5-flash está deprecado (Google lo redirige a este); flash-lite es el más rápido
-    defaultModel: "gemini-3.5-flash-lite",
-    // `thinkingLevel` solo existe desde Gemini 3 (los 2.x responden error). Los flash-lite ya
-    // razonan lo mínimo por defecto; `low` es el nivel común a todos los demás.
-    defaultReasoningEffort: (model) =>
-      /^gemini-([3-9]|\d{2,})/.test(model) && !model.includes("flash-lite") ? "low" : undefined,
-  },
+  gemini: { envPrefix: "GEMINI", text: geminiModel, receipt: geminiModel },
 } satisfies Record<string, ProviderDefinition>;
 
 type AiProviderName = keyof typeof PROVIDERS;
 type Env = Record<string, string | undefined>;
 
-const DERIVED_VARIABLES = ["AI_MODEL", "AI_REASONING_EFFORT"] as const;
-
-function resolveAiProviderConfig(env: Env): AiProviderConfig | undefined {
-  const provider = read(env, "AI_PROVIDER") ?? "fake";
+function resolveAiProviderConfig(
+  env: Env,
+  capability: AiCapability = "text",
+): AiProviderConfig | undefined {
+  const { providerVariable, derivedVariables, infix, defaultTimeoutMs } = CAPABILITIES[capability];
+  const provider = read(env, providerVariable) ?? "fake";
   if (provider === "fake") return undefined;
   if (!isProviderName(provider)) {
     const valid = ["fake", ...Object.keys(PROVIDERS)].map((name) => `"${name}"`).join(", ");
-    throw new Error(`AI_PROVIDER debe ser uno de ${valid} (recibido: "${provider}")`);
+    throw new Error(`${providerVariable} debe ser uno de ${valid} (recibido: "${provider}")`);
   }
 
   const definition: ProviderDefinition = PROVIDERS[provider];
   const prefix = definition.envPrefix;
-  for (const name of DERIVED_VARIABLES) {
+  for (const name of derivedVariables) {
     if (read(env, name) !== undefined) {
       const specific = name.replace("AI_", `${prefix}_`);
       throw new Error(
-        `${name} no se define a mano: se deriva de AI_PROVIDER. Usa ${specific} para ${provider}.`,
+        `${name} no se define a mano: se deriva de ${providerVariable}. ` +
+          `Usa ${specific} para ${provider}.`,
       );
     }
   }
 
   const apiKey = read(env, `${prefix}_API_KEY`);
-  if (!apiKey) throw new Error(`${prefix}_API_KEY es obligatoria cuando AI_PROVIDER=${provider}`);
-  const model = read(env, `${prefix}_MODEL`) ?? definition.defaultModel;
+  if (!apiKey) {
+    throw new Error(`${prefix}_API_KEY es obligatoria cuando ${providerVariable}=${provider}`);
+  }
+  const defaults = definition[capability];
+  const variable = (name: string) => `${prefix}_${infix}${name}`;
+  const model = read(env, variable("MODEL")) ?? defaults.defaultModel;
 
   return {
     provider,
     apiKey,
     model,
     reasoningEffort:
-      read(env, `${prefix}_REASONING_EFFORT`) ?? definition.defaultReasoningEffort(model),
-    timeoutMs: parseTimeout(env, `${prefix}_TIMEOUT_MS`),
+      read(env, variable("REASONING_EFFORT")) ?? defaults.defaultReasoningEffort(model),
+    timeoutMs: parseTimeout(env, variable("TIMEOUT_MS")) ?? defaultTimeoutMs,
   };
 }
 
 /** Resumen para el log de arranque: nunca incluye la API key. */
-function describeAiProviderConfig(config: AiProviderConfig | undefined): string {
-  if (!config) return "AI_PROVIDER=fake (adaptadores deterministas)";
+function describeAiProviderConfig(
+  config: AiProviderConfig | undefined,
+  capability: AiCapability = "text",
+): string {
+  const { providerVariable } = CAPABILITIES[capability];
+  if (!config) return `${providerVariable}=fake (adaptadores deterministas)`;
   const effort = config.reasoningEffort ?? "el del modelo";
-  return `AI_PROVIDER=${config.provider}, modelo ${config.model}, razonamiento ${effort}`;
+  return `${providerVariable}=${config.provider}, modelo ${config.model}, razonamiento ${effort}`;
 }
 
 function isProviderName(value: string): value is AiProviderName {
@@ -104,5 +148,5 @@ function parseTimeout(env: Env, name: string): number | undefined {
   return value;
 }
 
-export type { AiProviderConfig, AiProviderName };
+export type { AiCapability, AiProviderConfig, AiProviderName };
 export { describeAiProviderConfig, resolveAiProviderConfig };

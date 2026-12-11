@@ -201,4 +201,19 @@ describe("GroqLlmClient", () => {
       /GROQ_API_KEY/,
     );
   });
+
+  test("envía la imagen como data URL junto al texto", async () => {
+    fake.respondWith(200, completion("{}"));
+
+    await client.complete({ ...request, image: { mimeType: "image/png", data: "AAAA" } });
+
+    const body = fake.requests[0]?.body as { messages: unknown[] };
+    assert.deepEqual(body.messages[1], {
+      role: "user",
+      content: [
+        { type: "text", text: "15 lucas en el súper" },
+        { type: "image_url", image_url: { url: "data:image/png;base64,AAAA" } },
+      ],
+    });
+  });
 });

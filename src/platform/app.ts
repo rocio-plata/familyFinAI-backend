@@ -46,6 +46,7 @@ interface AppDependencies {
     | "eventBus"
     | "aiUsageRepository"
     | "llmClient"
+    | "receiptLlmClient"
   >;
   logLevel?: string;
 }

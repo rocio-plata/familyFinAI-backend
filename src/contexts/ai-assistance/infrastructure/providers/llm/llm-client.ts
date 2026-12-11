@@ -5,9 +5,17 @@ type LlmJsonSchema = {
   schema: Record<string, unknown>;
 };
 
+type LlmImage = {
+  mimeType: string;
+  /** Bytes de la imagen en base64. */
+  data: string;
+};
+
 type LlmCompletionRequest = {
   system: string;
   user: string;
+  /** Imagen que acompaña al mensaje; exige un modelo con visión. */
+  image?: LlmImage;
   maxTokens: number;
   temperature?: number;
   /** Si está presente, el proveedor debe responder JSON que cumpla el esquema. */
@@ -36,4 +44,4 @@ interface LlmClient {
   complete(request: LlmCompletionRequest): Promise<LlmCompletion>;
 }
 
-export type { LlmClient, LlmCompletion, LlmCompletionRequest, LlmJsonSchema, LlmUsage };
+export type { LlmClient, LlmCompletion, LlmCompletionRequest, LlmImage, LlmJsonSchema, LlmUsage };

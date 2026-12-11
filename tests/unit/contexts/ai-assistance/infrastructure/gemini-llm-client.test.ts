@@ -40,6 +40,21 @@ describe("GeminiLlmClient", () => {
     });
   });
 
+  test("envía la imagen como inlineData junto al texto", async () => {
+    fake.respondWith(200, generation([{ text: "{}" }]));
+
+    await client.complete({ ...request, image: { mimeType: "image/png", data: "AAAA" } });
+
+    const body = fake.requests[0]?.body as { contents: unknown[] };
+    assert.deepEqual(body.contents[0], {
+      role: "user",
+      parts: [
+        { inlineData: { mimeType: "image/png", data: "AAAA" } },
+        { text: "15 lucas en el súper" },
+      ],
+    });
+  });
+
   test("envía generateContent del modelo con la key en una cabecera, nunca en la URL", async () => {
     fake.respondWith(200, generation([{ text: "hola" }]));
 
