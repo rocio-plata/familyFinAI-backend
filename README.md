@@ -257,7 +257,7 @@ El desarrollo de casos de uso sigue **TDD** (Red → Green → Refactor), con `n
 - **Financial Tracking** (core domain) — los casos de uso de movimientos financieros, categorías, tags y medios de pago, junto con sus rutas HTTP, repositorios in-memory y adaptadores Drizzle sobre PostgreSQL, todos compuestos en el módulo y expuestos por HTTP. Sus handlers de ciclo de vida de medios de pago están suscritos al `EventBus`, y las rutas tienen tests HTTP dedicados además de cobertura de integración/e2e.
 - **Reporting & Analytics** — read model `CategoryPeriodAggregate` y `PaymentMethodPeriodAggregate`, seis queries, ocho event handlers, persistencia InMemory y Drizzle, composición, suscripciones al `EventBus` y seis rutas HTTP (incluida `/reports/by-payment-method`). Migraciones PostgreSQL aplicadas; la ruta por medio de pago tiene tests HTTP y e2e dedicados.
 - Eventos de dominio entre contextos, event bus in-process (`platform/events`), y flujo de autenticación/autorización (JWT con rotación de refresh tokens, middlewares `authenticate`/`requireFamilyMembership`) en `platform/auth`.
-- Anticorruption layer de `AI Assistance` implementada con `FakeNaturalLanguageParser` y `FakeReceiptScanner`; los proveedores reales quedan como sustitución futura de esos adaptadores.
+- Anticorruption layer de `AI Assistance` con adaptadores sobre Groq y Gemini para texto (`AI_PROVIDER`) y recibos (`AI_RECEIPT_PROVIDER`), configurados por separado, y dobles deterministas (`FakeNaturalLanguageParser`, `FakeReceiptScanner`) por defecto.
 
 **Pendiente:**
 

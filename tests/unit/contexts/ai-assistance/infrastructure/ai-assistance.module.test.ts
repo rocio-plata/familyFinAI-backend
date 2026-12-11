@@ -52,7 +52,7 @@ describe("buildAiAssistanceModule", () => {
     await categoryRepository.save(archivada);
   });
 
-  function buildModule(llmClient?: ScriptedLlmClient) {
+  function buildModule(llmClient?: ScriptedLlmClient, receiptLlmClient?: ScriptedLlmClient) {
     return buildAiAssistanceModule({
       suggestionRepository: new InMemorySuggestionRepository(),
       merchantCategoryHistoryRepository: new InMemoryMerchantCategoryHistoryRepository(),
@@ -63,6 +63,7 @@ describe("buildAiAssistanceModule", () => {
       createFinancialItemUseCase: {} as CreateFinancialItemUseCase,
       getFinancialItemQuery: {} as GetFinancialItemQuery,
       llmClient,
+      receiptLlmClient,
     });
   }
 
@@ -106,5 +107,33 @@ describe("buildAiAssistanceModule", () => {
 
     assert.equal(suggestion.suggestedAmount.minorUnits, 1250);
     assert.equal(suggestion.suggestedAmount.currency.toString(), "USD");
+  });
+
+  test("lee el recibo con su propio cliente, sin usar el de texto", async () => {
+    const textLlm = new ScriptedLlmClient();
+    const receiptLlm = new ScriptedLlmClient().replyWithJson({
+      merchantName: "Jumbo",
+      total: "12.5",
+      date: null,
+      categoryName: "Supermercado",
+      tagName: "Frutas",
+    });
+    const module = buildModule(textLlm, receiptLlm);
+
+    const suggestion = await module.useCases.scanReceipt.execute({
+      familyId: family.id,
+      requestedBy: owner,
+      image: {
+        reference: "receipt.jpg",
+        contentType: "image/jpeg",
+        content: new Uint8Array([0xff, 0xd8, 0xff]),
+      },
+    });
+
+    assert.equal(textLlm.requests.length, 0);
+    assert.doesNotMatch(receiptLlm.requests[0]?.system ?? "", /Antigua|Lácteos/);
+    assert.equal(suggestion.suggestedAmount.minorUnits, 1250);
+    assert.equal(suggestion.suggestedAmount.currency.toString(), "USD");
+    assert.equal(suggestion.suggestedCategoryId, supermercado.id.toString());
   });
 });

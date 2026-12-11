@@ -81,7 +81,7 @@ class GroqLlmClient implements LlmClient {
       model: this.model,
       messages: [
         { role: "system", content: request.system },
-        { role: "user", content: request.user },
+        { role: "user", content: toUserContent(request) },
       ],
       max_completion_tokens: request.maxTokens,
     };
@@ -141,6 +141,14 @@ class GroqLlmClient implements LlmClient {
     const safe = message.replaceAll(this.apiKey, "[redacted]").slice(0, MAX_DETAIL_LENGTH);
     return code === undefined ? { message: safe } : { message: safe, code };
   }
+}
+
+function toUserContent({ user, image }: LlmCompletionRequest) {
+  if (!image) return user;
+  return [
+    { type: "text", text: user },
+    { type: "image_url", image_url: { url: `data:${image.mimeType};base64,${image.data}` } },
+  ];
 }
 
 function toUsage(usage: GroqChatResponse["usage"]): LlmCompletion["usage"] {

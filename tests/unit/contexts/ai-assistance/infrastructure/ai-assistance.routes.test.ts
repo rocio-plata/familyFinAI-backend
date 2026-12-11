@@ -7,6 +7,8 @@ import { ConfirmSuggestionUseCase } from "../../../../../src/contexts/ai-assista
 import { DiscardSuggestionUseCase } from "../../../../../src/contexts/ai-assistance/application/commands/discard-suggestion.usecase.js";
 import { ParseNaturalLanguageExpenseUseCase } from "../../../../../src/contexts/ai-assistance/application/commands/parse-natural-language-expense.usecase.js";
 import { ScanReceiptUseCase } from "../../../../../src/contexts/ai-assistance/application/commands/scan-receipt.usecase.js";
+import { AIProviderUnavailableError } from "../../../../../src/contexts/ai-assistance/domain/errors/ai-provider-unavailable.error.js";
+import type { ReceiptScannerPort } from "../../../../../src/contexts/ai-assistance/domain/ports/receipt-scanner.port.js";
 import { registerAiAssistanceRoutes } from "../../../../../src/contexts/ai-assistance/infrastructure/http/ai-assistance.routes.js";
 import { FakeNaturalLanguageParser } from "../../../../../src/contexts/ai-assistance/infrastructure/providers/fake-natural-language-parser.adapter.js";
 import { FakeReceiptScanner } from "../../../../../src/contexts/ai-assistance/infrastructure/providers/fake-receipt-scanner.adapter.js";
@@ -20,16 +22,17 @@ import { registerErrorHandler } from "../../../../../src/platform/http/error-han
 import { FakeEventBus } from "../../../shared/doubles/fake-event-bus.js";
 import { InMemoryMerchantCategoryHistoryRepository } from "../doubles/in-memory-merchant-category-history.repository.js";
 import { InMemorySuggestionRepository } from "../doubles/in-memory-suggestion.repository.js";
+import { StaticParsingCatalog } from "../doubles/static-parsing-catalog.js";
 
 const familyId = FamilyId.generate();
 const userId = UserId.generate();
 const categoryId = "33333333-3333-4333-8333-333333333333";
 
-async function createApp() {
+async function createApp(options: { scanner?: ReceiptScannerPort } = {}) {
   const suggestionRepository = new InMemorySuggestionRepository();
   const historyRepository = new InMemoryMerchantCategoryHistoryRepository();
   const eventBus = new FakeEventBus();
-  const categoryLookup = { findByNameHint: async () => categoryId };
+  const catalog = new StaticParsingCatalog();
   const createdItems = new Map<string, FinancialItem>();
   const createFinancialItem = {
     execute: async (input: ConfirmedSuggestionCommand) => {
@@ -56,9 +59,9 @@ async function createApp() {
       eventBus,
     ),
     scanReceiptUseCase: new ScanReceiptUseCase(
-      new FakeReceiptScanner(),
+      options.scanner ?? new FakeReceiptScanner(),
       historyRepository,
-      categoryLookup,
+      catalog,
       suggestionRepository,
       eventBus,
     ),
@@ -299,6 +302,40 @@ describe("AI Assistance HTTP routes", () => {
     await app.close();
   });
 
+  test("responde 503 si el proveedor de IA no puede leer el recibo", async () => {
+    const { app } = await createApp({
+      scanner: {
+        scan: async () => {
+          throw new AIProviderUnavailableError("caído");
+        },
+      },
+    });
+    const boundary = "receipt-boundary";
+    const payload = Buffer.concat([
+      Buffer.from(
+        `${[
+          `--${boundary}`,
+          'Content-Disposition: form-data; name="file"; filename="receipt.jpg"',
+          "Content-Type: image/jpeg",
+          "",
+        ].join("\r\n")}\r\n`,
+      ),
+      Buffer.from([0xff, 0xd8, 0xff]),
+      Buffer.from(`\r\n--${boundary}--\r\n`),
+    ]);
+
+    const response = await app.inject({
+      method: "POST",
+      url: `/families/${familyId}/suggestions/receipt`,
+      headers: { "content-type": `multipart/form-data; boundary=${boundary}` },
+      payload,
+    });
+
+    assert.equal(response.statusCode, 503);
+    assert.equal(response.json().error, "AI_ASSISTANCE.PROVIDER_UNAVAILABLE");
+    await app.close();
+  });
+
   test("rechaza un body de texto inválido", async () => {
     const { app } = await createApp();
 
@@ -327,7 +364,7 @@ async function createAppDependencies() {
     scanReceiptUseCase: new ScanReceiptUseCase(
       new FakeReceiptScanner(),
       historyRepository,
-      { findByNameHint: async () => categoryId },
+      new StaticParsingCatalog(),
       suggestionRepository,
       eventBus,
     ),

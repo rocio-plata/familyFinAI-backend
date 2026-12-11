@@ -64,6 +64,8 @@ if (usePostgres && !process.env.DATABASE_URL) {
 // lanza al arrancar si la configuración del proveedor es incompleta: nunca se vuelve al fake en silencio
 const aiProviderConfig = resolveAiProviderConfig(process.env);
 const llmClient = createLlmClient(aiProviderConfig);
+const receiptProviderConfig = resolveAiProviderConfig(process.env, "receipt");
+const receiptLlmClient = createLlmClient(receiptProviderConfig);
 
 const jwtSecret = process.env.JWT_SECRET ?? "dev-only-insecure-secret";
 // default "info"; en local exporta LOG_LEVEL=debug para ver, por ej., el token que llega en authenticate
@@ -166,6 +168,7 @@ const app = buildApp({
     eventBus,
     aiUsageRepository,
     llmClient,
+    receiptLlmClient,
   },
 });
 
@@ -173,7 +176,8 @@ const start = async () => {
   try {
     const port = Number(process.env.PORT ?? 3000);
 
-    app.log.info(`IA: ${describeAiProviderConfig(aiProviderConfig)}`);
+    app.log.info(`IA texto: ${describeAiProviderConfig(aiProviderConfig)}`);
+    app.log.info(`IA recibos: ${describeAiProviderConfig(receiptProviderConfig, "receipt")}`);
     await app.listen({
       port,
       host: "0.0.0.0",

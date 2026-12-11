@@ -46,7 +46,7 @@ Interpreta un texto libre del usuario y genera una sugerencia de gasto/ingreso.
 - **Datos enviados al proveedor**: solo el texto escrito, la fecha local de hoy (`AI_USAGE_TIMEZONE`), la moneda de la familia y los nombres de sus categorías activas por tipo, cada una con los nombres de sus etiquetas activas. Nunca ids, correos ni historial.
 - **Validación (ACL)**: la respuesta se valida antes de crear los VOs. El monto llega como texto decimal en unidades de la moneda y se convierte a la unidad menor sin `Number` de punto flotante; más decimales de los que admite la moneda, cero, negativo, ausente o un JSON con otra forma dan `UnparseableTextError`. La categoría se resuelve por nombre exacto (sin distinguir mayúsculas) entre las activas del mismo tipo; si no existe queda `null`. Hoy usa el instante actual; un día pasado, las 12:00 UTC; una fecha ausente, inválida o futura, hoy. El título se recorta y se descarta si está vacío o supera 100 caracteres. La etiqueta (`tagName`) se resuelve igual, pero solo entre las etiquetas activas de la categoría resuelta: sin categoría, o con una etiqueta de otra categoría o inexistente, `tagId` queda `null` (una respuesta sin `tagName` se tolera como `null`). La confianza no se le pide al modelo (la autoinformada no es fiable y su campo hacía fallar la validación del esquema en Groq): se gradúa según lo que se pudo resolver, partiendo de 0,5 con +0,3 si se resolvió la categoría, +0,05 si se resolvió la etiqueta y +0,1 si hay título, y −0,1 por cada señal de duda (el modelo nombró una categoría que no existe, o dio una fecha inválida o futura que se cambió por hoy). Sin categoría nunca supera 0,6 y con categoría nunca baja de 0,7, así que un umbral de 0,7 sigue separando ambos casos; el máximo es 0,95.
 - **Errores**: red, timeout, 429, 5xx, respuesta sin texto o JSON generado fuera del esquema (`json_validate_failed`; `failed_generation` no se registra porque contiene el texto del usuario) → `AIProviderUnavailableError` (503, con la causa en el log). Con Gemini también lo son un 408, un texto bloqueado por sus filtros (`promptFeedback.blockReason`) y una respuesta cortada (`finishReason` distinto de `STOP`, p. ej. `MAX_TOKENS`); la causa solo registra el código, nunca el texto. Un rechazo por configuración (401/403, key inválida —Gemini la informa con 400 `INVALID_ARGUMENT`—, modelo inexistente, petición inválida) lanza `LlmRequestRejectedError`: 500 y queda en el log, sin la API key.
-- **Pendiente**: medir la calidad con textos reales (modismos chilenos, fechas relativas) en Groq y Gemini y elegir proveedor y modelo definitivos (Gemini ya se probó contra la API real con `gemini-3.5-flash-lite`: 5 de 5 textos correctos, 0,7–1,4 s típicos); `ScanReceipt` sigue usando el adaptador fake.
+- **Pendiente**: medir la calidad con textos reales (modismos chilenos, fechas relativas) en Groq y Gemini y elegir proveedor y modelo definitivos (Gemini ya se probó contra la API real con `gemini-3.5-flash-lite`: 5 de 5 textos correctos, 0,7–1,4 s típicos); la lectura de recibos con IA real (ver caso de uso 2) falta probarla contra los proveedores con fotos reales.
 
 ---
 
@@ -58,16 +58,22 @@ Analiza una foto de un recibo y genera una sugerencia de gasto — ya definido e
 - **Precondiciones**: ninguna especial.
 - **Entrada**: `familyId`, `requestedBy`, `image` (`ReceiptImage`).
 - **Flujo principal**:
-  1. Se consulta primero `MerchantCategoryHistoryRepository.findByMerchant()` — si existe una asociación conocida para ese comercio, se genera la sugerencia **sin** llamar al proveedor de IA (ahorro de costos).
-  2. Si no hay historial, se invoca `ReceiptScannerPort.scan(image, familyContext)`.
-  3. El adaptador traduce la respuesta cruda del proveedor a `ReceiptScanResult` (forma "neutral", aún no resuelta contra el dominio).
-  4. Se resuelve `suggestedCategoryHint` contra las categorías reales de la familia, vía `CategoryLookupPort` (hacia `Financial Tracking`).
-  5. Se construye un único `ReceiptSuggestion` en estado `Pending` — **siempre un solo movimiento por recibo**, nunca se divide automáticamente.
-  6. Se persiste.
-- **Errores posibles**: `AIProviderUnavailableError`, `UnreadableReceiptError` (la imagen no permite extraer datos mínimos como el monto).
+  1. Se invoca `ReceiptScannerPort.scan(image, familyContext)`, que devuelve comercio, monto en unidad menor de la **moneda de la familia**, fecha, y categoría y etiqueta ya resueltas contra las activas de gasto.
+  2. Sin monto válido se rechaza con `UnreadableReceiptError` (no se persiste ni consume cuota).
+  3. Si se reconoció el comercio y `MerchantCategoryHistory` tiene una categoría que la familia confirmó antes, pesa más que la del modelo (solo si sigue activa y es de gasto; una etiqueta inactiva se descarta).
+  4. Se construye un único `ReceiptSuggestion` en estado `Pending` — **siempre un solo movimiento por recibo**.
+  5. Se persiste, se consume cuota y se publica `SuggestionGenerated`.
+- **Errores posibles**: `AIProviderUnavailableError`, `UnreadableReceiptError`, `AiUsageLimitExceededError`.
 - **Eventos disparados**: `SuggestionGenerated`.
 
-**Estado de implementación**: implementado en `ScanReceiptUseCase`. Consulta primero una pista local del comercio contra `MerchantCategoryHistoryRepository`; si no encuentra historial, invoca `ReceiptScannerPort`, resuelve la categoría con `CategoryLookupPort`, persiste una única `ReceiptSuggestion` y publica `SuggestionGenerated`. Los resultados sin monto válido se rechazan con `UnreadableReceiptError`.
+**Estado de implementación**: implementado en `ScanReceiptUseCase`.
+
+- **Proveedor**: `LlmReceiptScanner` implementa el puerto sobre `LlmClient`, que admite una imagen (`inlineData` en Gemini, `image_url` con data URL en Groq). Se elige con `AI_RECEIPT_PROVIDER` (`fake`, `groq` o `gemini`), **independiente** de `AI_PROVIDER`, con sus propias variables `<PREFIJO>_RECEIPT_MODEL`, `_RECEIPT_REASONING_EFFORT` y `_RECEIPT_TIMEOUT_MS` (30 s); solo comparten la API key. Modelos por defecto: `qwen/qwen3.8-27b` (Groq, en "preview": puede retirarse con poco aviso) y `gemini-3.5-flash-lite`.
+- **Datos enviados al proveedor**: la imagen, la fecha de hoy, la moneda y los nombres de las categorías de gasto activas con sus etiquetas. Nunca ids, datos de la cuenta ni el nombre del archivo. La imagen no se almacena; `receiptImageRef` es solo el nombre de archivo enviado por el cliente.
+- **Validación (ACL)**: el total llega como texto decimal y se convierte a unidad menor; ausente, no positivo o ilegible → `UNREADABLE_RECEIPT`, igual que una respuesta con otra forma. Comercio vacío → "Comercio desconocido" (y no se consulta el historial); más de 100 caracteres se recorta. Fecha ausente, inválida o futura → hoy.
+- **Confianza**: 0,5 de base; +0,3 con categoría, +0,05 con etiqueta, +0,1 con comercio reconocido; −0,1 si se propuso una categoría inexistente (y no hay otra) y −0,1 si la fecha no se pudo leer. Sin categoría nunca supera 0,6 y con categoría nunca baja de 0,7.
+- **Fake**: no mira la imagen; toma comercio y monto del nombre del archivo (sin monto, 1000 en unidad menor) y usa la moneda de la familia.
+- **Pendiente**: probar con fotos reales en Groq y Gemini y elegir proveedor y modelo. Con una boleta sintética (2026-12-11) ambos modelos por defecto leyeron bien comercio, total, fecha, categoría y etiqueta (Groq 1,6 s; Gemini 2,6 s).
 
 ---
 

@@ -112,7 +112,7 @@ class GeminiLlmClient implements LlmClient {
 
     const body = {
       systemInstruction: { parts: [{ text: request.system }] },
-      contents: [{ role: "user", parts: [{ text: request.user }] }],
+      contents: [{ role: "user", parts: toUserParts(request) }],
       generationConfig,
     };
 
@@ -159,6 +159,12 @@ class GeminiLlmClient implements LlmClient {
     }
     return message.replaceAll(this.apiKey, "[redacted]").slice(0, MAX_DETAIL_LENGTH);
   }
+}
+
+function toUserParts({ user, image }: LlmCompletionRequest) {
+  const text = { text: user };
+  if (!image) return [text];
+  return [{ inlineData: { mimeType: image.mimeType, data: image.data } }, text];
 }
 
 function toUsage(usage: GeminiGenerateResponse["usageMetadata"]): LlmCompletion["usage"] {

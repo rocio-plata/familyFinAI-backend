@@ -4,7 +4,6 @@ import { requireFamilyMembership } from "../../platform/auth/require-family-memb
 import type { EventBus } from "../../platform/events/event-bus.js";
 import type { GetFamilyDefaultCurrencyQuery } from "../family-access/application/queries/get-family-default-currency.query.js";
 import type { GetFamilyMembershipQuery } from "../family-access/application/queries/get-family-membership.query.js";
-import { FamilyId } from "../family-access/domain/value-objects/family-id.js";
 import type { CreateFinancialItemUseCase } from "../financial-tracking/application/commands/create-financial-item.usecase.js";
 import type { GetCategoriesQuery } from "../financial-tracking/application/queries/get-categories.query.js";
 import type { GetFinancialItemQuery } from "../financial-tracking/application/queries/get-financial-item.query.js";
@@ -14,8 +13,9 @@ import { ParseNaturalLanguageExpenseUseCase } from "./application/commands/parse
 import { ScanReceiptUseCase } from "./application/commands/scan-receipt.usecase.js";
 import { GetPendingSuggestionsQuery } from "./application/queries/get-pending-suggestions.query.js";
 import { AI_USAGE_TIMEZONE, AiUsagePolicy } from "./application/services/ai-usage-policy.js";
-import type { CategoryLookupPort } from "./domain/ports/category-lookup.port.js";
+import type { ExpenseParsingCatalogPort } from "./domain/ports/expense-parsing-catalog.port.js";
 import type { NaturalLanguageParserPort } from "./domain/ports/natural-language-parser.port.js";
+import type { ReceiptScannerPort } from "./domain/ports/receipt-scanner.port.js";
 import type { AiUsageRepository } from "./domain/repositories/ai-usage.repository.js";
 import type { MerchantCategoryHistoryRepository } from "./domain/repositories/merchant-category-history.repository.js";
 import type { SuggestionRepository } from "./domain/repositories/suggestion.repository.js";
@@ -25,6 +25,7 @@ import { FakeNaturalLanguageParser } from "./infrastructure/providers/fake-natur
 import { FakeReceiptScanner } from "./infrastructure/providers/fake-receipt-scanner.adapter.js";
 import type { LlmClient } from "./infrastructure/providers/llm/llm-client.js";
 import { LlmNaturalLanguageParser } from "./infrastructure/providers/llm-natural-language-parser.adapter.js";
+import { LlmReceiptScanner } from "./infrastructure/providers/llm-receipt-scanner.adapter.js";
 
 interface AiAssistanceModuleDependencies {
   suggestionRepository: SuggestionRepository;
@@ -36,8 +37,10 @@ interface AiAssistanceModuleDependencies {
   createFinancialItemUseCase: CreateFinancialItemUseCase;
   getFinancialItemQuery: GetFinancialItemQuery;
   aiUsageRepository?: AiUsageRepository;
-  /** Sin cliente se usan los adaptadores deterministas (`AI_PROVIDER=fake`). */
+  /** Texto. Sin cliente se usa el parser determinista (`AI_PROVIDER=fake`). */
   llmClient?: LlmClient | undefined;
+  /** Recibos. Sin cliente se usa el escáner determinista (`AI_RECEIPT_PROVIDER=fake`). */
+  receiptLlmClient?: LlmClient | undefined;
 }
 
 interface AiAssistanceModule {
@@ -51,22 +54,13 @@ interface AiAssistanceModule {
   registerRoutes(app: FastifyInstance, authenticate: preHandlerHookHandler): void;
 }
 
-class FinancialTrackingCategoryLookup implements CategoryLookupPort {
-  constructor(private readonly getCategoriesQuery: GetCategoriesQuery) {}
-
-  async findByNameHint(familyId: string, nameHint: string): Promise<string | null> {
-    const categories = await this.getCategoriesQuery.execute({ familyId: FamilyId.of(familyId) });
-    const match = categories.find(
-      (category) => category.name.toString().toLowerCase() === nameHint.trim().toLowerCase(),
-    );
-    return match?.id.toString() ?? null;
-  }
-}
-
 function buildAiAssistanceModule(deps: AiAssistanceModuleDependencies): AiAssistanceModule {
-  const parser = buildNaturalLanguageParser(deps);
-  const scanner = new FakeReceiptScanner();
-  const categoryLookup = new FinancialTrackingCategoryLookup(deps.getCategoriesQuery);
+  const catalog = new FinancialTrackingExpenseParsingCatalog(
+    deps.getCategoriesQuery,
+    deps.getFamilyDefaultCurrencyQuery,
+  );
+  const parser = buildNaturalLanguageParser(deps, catalog);
+  const scanner = buildReceiptScanner(deps, catalog);
   const usagePolicy = deps.aiUsageRepository
     ? new AiUsagePolicy(deps.aiUsageRepository)
     : undefined;
@@ -80,7 +74,7 @@ function buildAiAssistanceModule(deps: AiAssistanceModuleDependencies): AiAssist
     scanReceipt: new ScanReceiptUseCase(
       scanner,
       deps.merchantCategoryHistoryRepository,
-      categoryLookup,
+      catalog,
       deps.suggestionRepository,
       deps.eventBus,
       usagePolicy,
@@ -116,13 +110,18 @@ function buildAiAssistanceModule(deps: AiAssistanceModuleDependencies): AiAssist
 
 function buildNaturalLanguageParser(
   deps: AiAssistanceModuleDependencies,
+  catalog: ExpenseParsingCatalogPort,
 ): NaturalLanguageParserPort {
-  const catalog = new FinancialTrackingExpenseParsingCatalog(
-    deps.getCategoriesQuery,
-    deps.getFamilyDefaultCurrencyQuery,
-  );
   if (!deps.llmClient) return new FakeNaturalLanguageParser(catalog);
   return new LlmNaturalLanguageParser(deps.llmClient, catalog, { timeZone: AI_USAGE_TIMEZONE });
+}
+
+function buildReceiptScanner(
+  deps: AiAssistanceModuleDependencies,
+  catalog: ExpenseParsingCatalogPort,
+): ReceiptScannerPort {
+  if (!deps.receiptLlmClient) return new FakeReceiptScanner(catalog);
+  return new LlmReceiptScanner(deps.receiptLlmClient, catalog, { timeZone: AI_USAGE_TIMEZONE });
 }
 
 export type { AiAssistanceModule, AiAssistanceModuleDependencies };

@@ -1322,6 +1322,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '429': { description: AI_ASSISTANCE.USAGE_LIMIT_EXCEEDED }
+        '503': { description: AI_ASSISTANCE.PROVIDER_UNAVAILABLE (proveedor de IA caido, lento o limitando; reintentable) }
 
   /families/{familyId}/suggestions/{suggestionId}/confirm:
     post:
@@ -1735,7 +1736,9 @@ components:
         expiresAt: { $ref: '#/components/schemas/DateValue' }
         rawInput: { type: string }
         merchantName: { type: string }
-        receiptImageRef: { type: string }
+        receiptImageRef:
+          type: string
+          description: Nombre de archivo enviado por el cliente; la imagen no se almacena.
     SuggestionEdits:
       type: object
       properties:

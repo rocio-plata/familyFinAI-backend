@@ -8,19 +8,18 @@ import type { UserId } from "../../../family-access/domain/value-objects/user-id
 import { TransactionDate } from "../../../financial-tracking/domain/value-objects/transaction-date.js";
 import { ReceiptSuggestion } from "../../domain/entities/receipt-suggestion.js";
 import { UnreadableReceiptError } from "../../domain/errors/unreadable-receipt.error.js";
-import type { CategoryLookupPort } from "../../domain/ports/category-lookup.port.js";
+import type { ExpenseParsingCatalogPort } from "../../domain/ports/expense-parsing-catalog.port.js";
 import type { FamilyContext } from "../../domain/ports/natural-language-parser.port.js";
-import type {
-  ReceiptImage,
-  ReceiptScannerPort,
-  ReceiptScanResult,
-} from "../../domain/ports/receipt-scanner.port.js";
+import type { ReceiptImage, ReceiptScannerPort } from "../../domain/ports/receipt-scanner.port.js";
 import type { MerchantCategoryHistoryRepository } from "../../domain/repositories/merchant-category-history.repository.js";
 import type { SuggestionRepository } from "../../domain/repositories/suggestion.repository.js";
-import { ConfidenceScore } from "../../domain/value-objects/confidence-score.js";
 import { MerchantName } from "../../domain/value-objects/merchant-name.js";
 import { ReceiptImageRef } from "../../domain/value-objects/receipt-image-ref.js";
+import { SuggestionType } from "../../domain/value-objects/suggestion-type.js";
 import type { AiUsagePolicy } from "../services/ai-usage-policy.js";
+import { deriveReceiptConfidence } from "../services/receipt-confidence.js";
+
+const UNKNOWN_MERCHANT = "Comercio desconocido";
 
 type ScanReceiptInput = {
   familyId: FamilyId;
@@ -32,7 +31,7 @@ class ScanReceiptUseCase {
   constructor(
     private readonly scanner: ReceiptScannerPort,
     private readonly merchantHistoryRepository: MerchantCategoryHistoryRepository,
-    private readonly categoryLookup: CategoryLookupPort,
+    private readonly catalogPort: ExpenseParsingCatalogPort,
     private readonly suggestionRepository: SuggestionRepository,
     private readonly eventBus: EventBus,
     private readonly usagePolicy?: AiUsagePolicy,
@@ -44,40 +43,36 @@ class ScanReceiptUseCase {
       familyId: input.familyId.toString(),
       requestedBy: input.requestedBy.toString(),
     };
-    const merchantHint = input.image.merchantNameHint
-      ? MerchantName.create(input.image.merchantNameHint)
-      : null;
-    const knownHistory = merchantHint
-      ? await this.merchantHistoryRepository.findByMerchant(context.familyId, merchantHint)
-      : null;
-
-    let scanResult: ReceiptScanResult;
-    if (knownHistory && merchantHint) {
-      scanResult = this.createResultFromKnownMetadata(input.image, merchantHint);
-    } else {
-      scanResult = await this.scanner.scan(input.image, context);
+    const scan = await this.scanner.scan(input.image, context);
+    if (scan.amountMinorUnits === null || scan.amountMinorUnits <= 0) {
+      throw new UnreadableReceiptError();
     }
-    this.ensureReadable(scanResult);
 
-    const categoryId = knownHistory
-      ? knownHistory.categoryId
-      : scanResult.suggestedCategoryHint
-        ? await this.categoryLookup.findByNameHint(
-            context.familyId,
-            scanResult.suggestedCategoryHint,
-          )
-        : null;
+    const merchantName = MerchantName.create(scan.merchantName ?? UNKNOWN_MERCHANT);
+    // lo que la familia confirmó antes para este comercio pesa más que lo que propone el modelo
+    const learned = scan.merchantName
+      ? await this.findLearnedCategory(context.familyId, merchantName)
+      : null;
+    const categoryId = learned ? learned.categoryId : scan.categoryId;
+    const tagId = learned ? learned.tagId : scan.tagId;
+
     const suggestion = ReceiptSuggestion.fromScan({
       familyId: context.familyId,
       requestedBy: context.requestedBy,
       receiptImageRef: ReceiptImageRef.create(input.image.reference),
-      merchantName: MerchantName.create(scanResult.merchantName),
-      suggestedAmount: Money.of(scanResult.totalAmount, Currency.of(scanResult.currency)),
+      merchantName,
+      suggestedAmount: Money.ofMinor(scan.amountMinorUnits, Currency.of(scan.currency)),
       suggestedCategoryId: categoryId,
-      suggestedTagId: knownHistory?.tagId ?? null,
-      suggestedDate: TransactionDate.of(scanResult.date ?? input.image.dateHint ?? new Date()),
-      confidence: ConfidenceScore.create(0.5),
-      suggestedTitle: scanResult.merchantName,
+      suggestedTagId: tagId,
+      suggestedDate: TransactionDate.of(scan.date ?? new Date()),
+      confidence: deriveReceiptConfidence({
+        categoryResolved: categoryId !== null,
+        tagResolved: tagId !== null,
+        merchantRecognized: scan.merchantName !== null,
+        unknownCategoryProposed: scan.unknownCategoryProposed,
+        dateRejected: scan.dateRejected,
+      }),
+      suggestedTitle: merchantName.toString(),
     });
 
     await this.suggestionRepository.save(suggestion);
@@ -88,23 +83,18 @@ class ScanReceiptUseCase {
     return suggestion;
   }
 
-  private createResultFromKnownMetadata(
-    image: ReceiptImage,
-    merchantName: MerchantName,
-  ): ReceiptScanResult {
-    return {
-      merchantName: merchantName.toString(),
-      totalAmount: image.amountHint ?? 0,
-      currency: "CLP",
-      date: image.dateHint ?? null,
-      suggestedCategoryHint: null,
-    };
-  }
-
-  private ensureReadable(result: ReceiptScanResult): void {
-    if (!Number.isFinite(result.totalAmount) || result.totalAmount <= 0) {
-      throw new UnreadableReceiptError();
-    }
+  /** Solo vale si la categoría sigue activa y es de gasto; si no, confirmar fallaría. */
+  private async findLearnedCategory(familyId: string, merchantName: MerchantName) {
+    const history = await this.merchantHistoryRepository.findByMerchant(familyId, merchantName);
+    if (!history) return null;
+    const catalog = await this.catalogPort.load(familyId);
+    const category = catalog.categories.find(
+      (candidate) =>
+        candidate.id === history.categoryId && candidate.type === SuggestionType.Expense,
+    );
+    if (!category) return null;
+    const tag = category.tags.find((candidate) => candidate.id === history.tagId);
+    return { categoryId: category.id, tagId: tag?.id ?? null };
   }
 }
 
