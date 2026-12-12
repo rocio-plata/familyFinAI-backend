@@ -48,7 +48,8 @@ Este documento reúne la situación real del repositorio y clasifica cada punto 
 
 #### Pendiente
 
-- [ ] `AskFinancialQuestion`: definir la traducción de pregunta libre a consultas estructuradas de Reporting.
+- [x] `AskFinancialQuestion`: `POST /families/:familyId/assistant/questions` (BG-01 a BG-09 de la spec 018 de la app). Set fijo de intents calculados sobre los movimientos, cifras citadas por marcadores, cuota compartida, `AI_ASSISTANT_PROVIDER`. Tests unitarios, de ruta y E2E (`assistant-question-flow.test.ts`).
+- [ ] `AskFinancialQuestion`: probar con el proveedor real (≥ 10 preguntas en español chileno, cifras comparadas con la app, una con instrucciones inyectadas) y fijar `AI_ASSISTANT_PROVIDER` / modelo en producción.
 - [ ] `GenerateInsights`: decidir entre plantillas determinísticas e IA real para el MVP.
 - [ ] Medir la calidad del parser con Groq y con Gemini sobre textos reales, elegir el proveedor y fijar el modelo (`GROQ_MODEL` / `GEMINI_MODEL`). Fijar `AI_PROVIDER` en producción (sigue `fake` por defecto; BG-01 de la spec 015 de la app).
 - [ ] Proteger `confirm` frente a dos confirmaciones **simultáneas** de la misma sugerencia (hoy la idempotencia cubre reintentos secuenciales; requeriría bloquear la fila o una restricción única sobre `confirmed_item_id`).

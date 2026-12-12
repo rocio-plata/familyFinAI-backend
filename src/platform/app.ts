@@ -4,6 +4,7 @@ import {
   type AiAssistanceModuleDependencies,
   buildAiAssistanceModule,
 } from "../contexts/ai-assistance/ai-assistance.module.js";
+import { GetBudgetsQuery } from "../contexts/budgeting/application/queries/get-budgets.query.js";
 import {
   type BudgetingModuleDependencies,
   buildBudgetingModule,
@@ -47,6 +48,7 @@ interface AppDependencies {
     | "aiUsageRepository"
     | "llmClient"
     | "receiptLlmClient"
+    | "assistantLlmClient"
   >;
   logLevel?: string;
 }
@@ -97,6 +99,12 @@ function buildApp(dependencies: AppDependencies): FastifyInstance {
           getFamilyDefaultCurrencyQuery: familyAccessModule.useCases.getFamilyDefaultCurrency,
           createFinancialItemUseCase: financialTrackingModule.useCases.createFinancialItem,
           getFinancialItemQuery: financialTrackingModule.useCases.getFinancialItem,
+          getFinancialItemsQuery: financialTrackingModule.useCases.getFinancialItems,
+          getPaymentMethodsQuery: financialTrackingModule.useCases.getPaymentMethods,
+          getFamilyMembersQuery: familyAccessModule.useCases.getFamilyMembers,
+          getBudgetsQuery: dependencies.budgeting
+            ? new GetBudgetsQuery(dependencies.budgeting.budgetRepository)
+            : undefined,
         })
       : null;
   const authenticateRequest = authenticate(dependencies.jwtService);

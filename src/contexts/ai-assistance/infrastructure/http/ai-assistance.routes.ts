@@ -9,12 +9,14 @@ import type { Role } from "../../../family-access/domain/value-objects/role.js";
 import { Note } from "../../../financial-tracking/domain/value-objects/note.js";
 import { PaymentMethodId } from "../../../financial-tracking/domain/value-objects/payment-method-id.js";
 import { TransactionDate } from "../../../financial-tracking/domain/value-objects/transaction-date.js";
+import type { AskFinancialQuestionUseCase } from "../../application/commands/ask-financial-question.usecase.js";
 import type { ConfirmSuggestionUseCase } from "../../application/commands/confirm-suggestion.usecase.js";
 import type { DiscardSuggestionUseCase } from "../../application/commands/discard-suggestion.usecase.js";
 import type { ParseNaturalLanguageExpenseUseCase } from "../../application/commands/parse-natural-language-expense.usecase.js";
 import type { ScanReceiptUseCase } from "../../application/commands/scan-receipt.usecase.js";
 import type { GetPendingSuggestionsQuery } from "../../application/queries/get-pending-suggestions.query.js";
 import type { AiUsagePolicy } from "../../application/services/ai-usage-policy.js";
+import { AssistantQuestion } from "../../domain/value-objects/assistant-question.js";
 import { SuggestionId } from "../../domain/value-objects/suggestion-id.js";
 
 interface AiAssistanceRoutesDependencies {
@@ -25,6 +27,7 @@ interface AiAssistanceRoutesDependencies {
   confirmSuggestionUseCase: ConfirmSuggestionUseCase;
   discardSuggestionUseCase: DiscardSuggestionUseCase;
   getPendingSuggestionsQuery: GetPendingSuggestionsQuery;
+  askFinancialQuestionUseCase: AskFinancialQuestionUseCase;
   aiUsagePolicy: AiUsagePolicy | undefined;
 }
 
@@ -58,6 +61,40 @@ function registerAiAssistanceRoutes(
         ? await deps.aiUsagePolicy.status(request.userId.toString())
         : { limit: 0, used: 0, remaining: 0, resetsAt: new Date().toISOString() };
       return reply.code(200).send(status);
+    },
+  );
+
+  // Los límites de `question`, `today` e `history` los valida el dominio (INVALID_QUESTION):
+  // el schema solo fija los tipos de alto nivel.
+  app.post(
+    "/families/:familyId/assistant/questions",
+    {
+      preHandler,
+      schema: {
+        params: familyParams,
+        body: {
+          type: "object",
+          properties: {
+            question: { type: "string" },
+            today: { type: "string" },
+            history: { type: "array" },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      const { familyId } = request.params as { familyId: string };
+      const body = request.body as { question?: unknown; today?: unknown; history?: unknown };
+      const result = await deps.askFinancialQuestionUseCase.execute({
+        familyId: FamilyId.of(familyId),
+        requestedBy: request.userId,
+        question: AssistantQuestion.create(body),
+      });
+      return reply.code(200).send({
+        answer: result.answer,
+        facts: result.facts,
+        usage: result.usage,
+      });
     },
   );
 

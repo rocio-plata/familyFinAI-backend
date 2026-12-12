@@ -1,8 +1,9 @@
 # AI Assistance — Casos de uso
 
-Documentación de los casos de uso del contexto `AI Assistance`. Los cuatro casos de uso núcleo
-están implementados y expuestos por HTTP; `AskFinancialQuestion` y `GenerateInsights` siguen
-pendientes de diseño. Sigue la misma convención usada en los documentos anteriores: **actor**,
+Documentación de los casos de uso del contexto `AI Assistance`. Los cuatro casos de uso núcleo y
+`AskFinancialQuestion` están implementados y expuestos por HTTP; `GenerateInsights` no se
+implementa en el backend (los *insights* del mes se calculan en la app con plantillas, decisión D-02
+de la spec 018) y sigue sin diseño. Sigue la misma convención usada en los documentos anteriores: **actor**,
 **precondiciones**, **flujo principal**, **flujos alternativos/errores**, **eventos de dominio
 disparados**.
 
@@ -121,20 +122,24 @@ Las cuatro operaciones están expuestas por `ai-assistance.routes.ts` con autent
 
 ---
 
-### 5. AskFinancialQuestion
+### 5. AskFinancialQuestion ✅ implementado
 
-Consulta en lenguaje natural sobre las finanzas de la propia familia (ej. *"¿cuánto gastamos en restaurantes los últimos tres meses?"*).
+Consulta en lenguaje natural sobre las finanzas de la propia familia (ej. *"¿cuánto gastamos en restaurantes los últimos tres meses?"*, *"¿cuánto gastó Ana este mes?"*, *"¿dónde podemos gastar menos?"*). Expuesto como `POST /families/:familyId/assistant/questions` (ver `docs/api-contract.md`).
 
-- **Actor**: un `Member` de la familia.
-- **Precondiciones**: ninguna especial.
-- **Entrada**: `familyId`, `requestedBy`, `question` (texto libre).
-- **Flujo principal**:
-  1. Se invoca `NaturalLanguageQueryPort.ask(question, familyContext)`.
-  2. El puerto necesita acceso a datos reales de la familia para responder — probablemente combinando el texto de la pregunta con una consulta a `Reporting` (ej. `GetPeriodComparison`, `GetCategoryBreakdown`) según lo que el modelo interprete que se está preguntando.
-  3. Se devuelve una respuesta en lenguaje natural, generada a partir de datos reales — **nunca** el modelo inventa cifras, solo redacta sobre lo que `Reporting` le provee.
-- **Errores posibles**: `AIProviderUnavailableError`, `UnparseableQuestionError` (la pregunta no se puede mapear a ninguna consulta financiera reconocible).
-- **Eventos disparados**: ninguno.
-- **Nota de diseño**: este es el caso de uso menos definido del contexto — el mecanismo exacto de "traducir pregunta libre → consulta estructurada a Reporting" no está resuelto (ver pendientes). Es el que corresponde al puerto `NaturalLanguageQueryPort`, mencionado varias veces pero nunca implementado.
+- **Actor**: un `Member` de la familia (cualquier rol).
+- **Precondiciones**: cuota diaria disponible (la misma que las sugerencias).
+- **Entrada**: `familyId`, `requestedBy`, `AssistantQuestion` (`question` 1–500 caracteres, `today` `YYYY-MM-DD`, `history` de hasta 10 turnos y 4.000 caracteres; el backend no guarda conversaciones).
+- **Flujo principal** (`AskFinancialQuestionUseCase`):
+  1. `AiUsagePolicy.assertAvailable` antes de llamar al proveedor.
+  2. Se carga el catálogo de la familia (`AssistantDataPort`): moneda, categorías y etiquetas (también archivadas), medios de pago y miembros actuales.
+  3. `FinancialQuestionModelPort.plan` traduce la pregunta a un conjunto fijo de consultas (`TOTAL`, `BY_CATEGORY`, `BY_TAG`, `BY_PAYMENT_METHOD`, `BY_MEMBER`, `TREND`, `TOP_ITEMS`, `BUDGETS`, `COMPARE`) o devuelve una aclaración o «no se puede responder» (`CLARIFY` / `UNANSWERABLE`). Es la respuesta al pendiente del `NaturalLanguageQueryPort`: **un set fijo de intents**, no function calling del proveedor.
+  4. `AssistantQueryEngine` resuelve nombres (sin distinguir mayúsculas ni tildes) y calcula las cifras sobre los **movimientos**, sin mezclar monedas; produce los `facts`. Si un nombre no existe o es ambiguo, o el período excede los 24 meses, la respuesta lo explica (sin error).
+  5. `FinancialQuestionModelPort.compose` redacta citando las cifras con marcadores (`{{f1}}`, `{{f1%}}`, `{{f1:limit}}`); `renderAnswer` los sustituye y rechaza todo texto con una cifra propia del modelo (`AIProviderUnavailableError`).
+  6. Se gasta 1 de cuota (también cuando la respuesta explica que no se puede responder) y se devuelve `answer`, `facts` y `usage`.
+- **Errores posibles**: `InvalidQuestionError` (`AI_ASSISTANCE.INVALID_QUESTION`, 400), `AiUsageLimitExceededError` (429), `AIProviderUnavailableError` (503). Una pregunta que no se puede responder **no** es un error (D-06).
+- **Eventos disparados**: ninguno. Es de solo lectura y nunca escribe en el dominio financiero.
+- **Configuración**: `AI_ASSISTANT_PROVIDER` (`fake` por defecto, `groq`, `gemini`), `<PREFIJO>_ASSISTANT_MODEL`, `<PREFIJO>_ASSISTANT_REASONING_EFFORT` y `<PREFIJO>_ASSISTANT_TIMEOUT_MS` (15 s por llamada; hay dos por pregunta).
+- **Pendiente**: la prueba manual con el proveedor real (al menos 10 preguntas en español chileno con las cifras comparadas contra la app y un intento de inyección de instrucciones) aún no se hizo; hasta entonces el modelo por defecto (`openai/gpt-oss-120b` en Groq) no está validado.
 
 ---
 
@@ -177,12 +182,13 @@ Ninguno en este contexto — la actualización de `MerchantCategoryHistory` se r
 | — (validación HTTP del recibo) | `AI_ASSISTANCE.UNSUPPORTED_IMAGE_TYPE` (400) | ScanReceipt | ✅ implementado |
 
 Todos los códigos del contexto usan el prefijo `AI_ASSISTANCE.*`; los antiguos `AI.SUGGESTION_EXPIRED`, `AI.CATEGORY_REQUIRED`, `AI.USAGE_LIMIT_EXCEEDED` y `AI.UNSUPPORTED_IMAGE_TYPE` dejaron de emitirse.
-| `UnparseableQuestionError` | — | AskFinancialQuestion | ⏳ pendiente (caso de uso no implementado) |
+| `InvalidQuestionError` | `AI_ASSISTANCE.INVALID_QUESTION` (400) | AskFinancialQuestion | ✅ implementado |
+| `AiUsageLimitExceededError` / `AIProviderUnavailableError` | `AI_ASSISTANCE.USAGE_LIMIT_EXCEEDED` (429) / `AI_ASSISTANCE.PROVIDER_UNAVAILABLE` (503) | AskFinancialQuestion | ✅ implementado |
 
 ## Pendientes antes de implementar
 
 1. **Permisos**: mismo punto abierto que en los demás contextos — ¿cualquier `Member` puede confirmar/descartar sugerencias ajenas (generadas por otro miembro), o solo quien las generó?
-2. **`NaturalLanguageQueryPort` sin definir**: `AskFinancialQuestion` es el caso de uso menos resuelto del catálogo completo del proyecto — falta decidir el mecanismo de traducción "pregunta libre → consulta estructurada a `Reporting`" (¿function calling del proveedor de IA? ¿un set fijo de intents reconocidos?).
+2. ~~**`NaturalLanguageQueryPort` sin definir**~~ — **resuelto**: set fijo de intents (`FinancialQuestionModelPort`: `plan` + `compose`) calculados sobre los movimientos; ver caso de uso 5.
 3. **`GenerateInsights` — ¿necesita IA real?**: a evaluar si se puede resolver con plantillas de texto (sin costo de IA) para el MVP, dejando la redacción más natural como mejora futura — coherente con la estrategia de costos de IA de la especificación original ("no usar IA para operaciones que no la necesiten").
 4. ~~Trazabilidad `ReceiptSuggestion → FinancialItem → OnItemRecordedHandler`~~ — **resuelto**: `ConfirmSuggestion` actualiza `MerchantCategoryHistory` directamente, de forma síncrona (ver caso de uso 3). No hace falta que `ItemRecorded` lleve ninguna referencia hacia la sugerencia de origen, y el `OnItemRecordedHandler` que se mencionaba antes queda descartado.
 5. ~~**Rate limiting / control de costos de IA**~~ — **resuelto**: `AiUsagePolicy` limita a 30 sugerencias diarias por usuario (`AI_DAILY_LIMIT`, reinicio según `AI_USAGE_TIMEZONE`), lo aplican `ParseNaturalLanguageExpense` y `ScanReceipt`, y se consulta con `GET /families/:familyId/ai-usage`. Error: `AI_ASSISTANCE.USAGE_LIMIT_EXCEEDED` (429). `resetsAt` es el primer instante del día siguiente en `AI_USAGE_TIMEZONE` (la medianoche local, o la 01:00 el día en que la medianoche no existe por el cambio de hora), el mismo momento en que se reinicia la cuenta.

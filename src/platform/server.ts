@@ -66,6 +66,8 @@ const aiProviderConfig = resolveAiProviderConfig(process.env);
 const llmClient = createLlmClient(aiProviderConfig);
 const receiptProviderConfig = resolveAiProviderConfig(process.env, "receipt");
 const receiptLlmClient = createLlmClient(receiptProviderConfig);
+const assistantProviderConfig = resolveAiProviderConfig(process.env, "assistant");
+const assistantLlmClient = createLlmClient(assistantProviderConfig);
 
 const jwtSecret = process.env.JWT_SECRET ?? "dev-only-insecure-secret";
 // default "info"; en local exporta LOG_LEVEL=debug para ver, por ej., el token que llega en authenticate
@@ -169,6 +171,7 @@ const app = buildApp({
     aiUsageRepository,
     llmClient,
     receiptLlmClient,
+    assistantLlmClient,
   },
 });
 
@@ -178,6 +181,7 @@ const start = async () => {
 
     app.log.info(`IA texto: ${describeAiProviderConfig(aiProviderConfig)}`);
     app.log.info(`IA recibos: ${describeAiProviderConfig(receiptProviderConfig, "receipt")}`);
+    app.log.info(`IA asistente: ${describeAiProviderConfig(assistantProviderConfig, "assistant")}`);
     await app.listen({
       port,
       host: "0.0.0.0",
