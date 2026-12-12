@@ -127,9 +127,14 @@ function buildSystemPrompt(today: string, currency: Currency, catalog: ExpensePa
       '(un "$12.990" chileno es "12990"). null si la imagen no es un recibo o el total no se lee; ' +
       "nunca lo calcules ni lo inventes.",
     "- date: la fecha de la compra como YYYY-MM-DD (en Chile las boletas usan día/mes/año).",
-    "- categoryName: exactamente uno de los nombres de categoría, o null si ninguno encaja. " +
-      `Cada categoría con la lista de sus etiquetas: ${categories}`,
-    "- tagName: exactamente una de las etiquetas de la categoría elegida, o null.",
+    "- categoryName: exactamente uno de los nombres de categoría. Deduce el rubro del " +
+      "comercio con lo que sepas de él y de lo comprado (Lider, Jumbo, Unimarc o Santa Isabel " +
+      "son supermercados; Copec o Shell, combustible; Cruz Verde o Salcobrand, farmacias; " +
+      "Sodimac o Easy, hogar y ferretería) y elige la categoría más cercana por significado, " +
+      "aunque el nombre no sea idéntico al rubro. Usa null solo si ninguna categoría tiene " +
+      `relación con la compra. Cada categoría con la lista de sus etiquetas: ${categories}`,
+    "- tagName: exactamente una de las etiquetas de la categoría elegida, la más cercana por " +
+      "significado a lo comprado, o null si ninguna tiene relación.",
   ].join("\n");
 }
 

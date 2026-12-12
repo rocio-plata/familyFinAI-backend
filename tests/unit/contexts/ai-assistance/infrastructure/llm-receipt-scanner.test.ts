@@ -57,6 +57,18 @@ describe("LlmReceiptScanner", () => {
     assert(request?.jsonSchema);
   });
 
+  test("pide deducir la categoría y la etiqueta por el rubro del comercio", async () => {
+    llm.replyWithJson(answer);
+
+    await scan();
+
+    const system = llm.requests[0]?.system ?? "";
+    assert.match(system, /rubro/);
+    assert.match(system, /Lider/);
+    assert.match(system, /significado/);
+    assert.match(system, /null solo si ninguna categoría tiene relación/);
+  });
+
   test("traduce la respuesta a ids, fecha y monto en unidad menor", async () => {
     llm.replyWithJson(answer);
 
