@@ -25,10 +25,12 @@ type ProviderDefinition = {
   text: ProviderModel;
   /** Los recibos necesitan un modelo que lea imágenes. */
   receipt: ProviderModel;
+  /** El Asistente necesita un modelo que siga bien un esquema JSON y redacte en español. */
+  assistant: ProviderModel;
 };
 
 /** Cada capacidad elige su proveedor y modelo por separado. */
-type AiCapability = "text" | "receipt";
+type AiCapability = "text" | "receipt" | "assistant";
 
 const CAPABILITIES = {
   text: {
@@ -43,6 +45,13 @@ const CAPABILITIES = {
     infix: "RECEIPT_",
     // leer una imagen tarda más que una frase
     defaultTimeoutMs: 30_000,
+  },
+  assistant: {
+    providerVariable: "AI_ASSISTANT_PROVIDER",
+    derivedVariables: ["AI_ASSISTANT_MODEL", "AI_ASSISTANT_REASONING_EFFORT"],
+    infix: "ASSISTANT_",
+    // son dos llamadas al modelo (consulta y redacción); el tope de la app es 30 s en total
+    defaultTimeoutMs: 15_000,
   },
 } as const;
 
@@ -69,8 +78,12 @@ const PROVIDERS = {
       defaultModel: "qwen/qwen3.8-27b",
       defaultReasoningEffort: (model) => (model.startsWith("qwen/") ? "none" : undefined),
     },
+    assistant: {
+      defaultModel: "openai/gpt-oss-120b",
+      defaultReasoningEffort: (model) => (model.startsWith("openai/gpt-oss") ? "low" : undefined),
+    },
   },
-  gemini: { envPrefix: "GEMINI", text: geminiModel, receipt: geminiModel },
+  gemini: { envPrefix: "GEMINI", text: geminiModel, receipt: geminiModel, assistant: geminiModel },
 } satisfies Record<string, ProviderDefinition>;
 
 type AiProviderName = keyof typeof PROVIDERS;
