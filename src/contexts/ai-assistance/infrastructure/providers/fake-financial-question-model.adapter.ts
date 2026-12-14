@@ -70,7 +70,7 @@ class FakeFinancialQuestionModel implements FinancialQuestionModelPort {
 
   async compose(request: AssistantComposeRequest): Promise<string> {
     const lines = request.facts.map((fact) => {
-      const percentage = fact.hasPercentage ? ` ({{${fact.ref}%}})` : "";
+      const percentage = fact.percentageMeaning !== null ? ` ({{${fact.ref}%}})` : "";
       const limit = fact.limit ? ` de {{${fact.ref}:limit}}` : "";
       const title = fact.itemTitle ? ` (${fact.itemTitle})` : "";
       return `${fact.label}${title}: {{${fact.ref}}}${limit}${percentage}`;

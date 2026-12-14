@@ -31,6 +31,13 @@ type AssistantFactEntry = {
   itemTitle: string | null;
   /** Un porcentaje con signo (variaciones) o sin él (participaciones). */
   signedPercentage: boolean;
+  /**
+   * Nombre de lo que mide la cifra (categoría, etiqueta, medio de pago o miembro), para
+   * comprobar que la respuesta la cita junto a ese nombre; null si no tiene uno.
+   */
+  subject: string | null;
+  /** De qué es el porcentaje, para el modelo; null si la cifra no tiene porcentaje. */
+  percentageMeaning: string | null;
 };
 
 type AssistantEngineResult =
@@ -147,7 +154,7 @@ class AssistantQueryEngine {
             from: current.from,
             to: current.to,
           },
-          true,
+          { signedPercentage: true, percentageMeaning: "de variación" },
         ),
       );
     }
@@ -190,16 +197,20 @@ function budgetEntry(
     .filter((item) => item.categoryId === budget.categoryId && item.currency === budget.currency)
     .reduce((sum, item) => sum + item.amount, 0);
   const category = catalog.categories.find((candidate) => candidate.id === budget.categoryId);
-  return entry({
-    label: `Presupuesto de ${category?.name ?? "categoría eliminada"}, ${monthLabel(month)}`,
-    amount: { amount: spent, currency: budget.currency },
-    limit: { amount: budget.limit, currency: budget.currency },
-    percentage: budget.limit === 0 ? null : round1((spent / budget.limit) * 100),
-    from,
-    to,
-    type: "EXPENSE",
-    categoryId: budget.categoryId,
-  });
+  const name = category?.name ?? "categoría eliminada";
+  return entry(
+    {
+      label: `Presupuesto de ${name}, ${monthLabel(month)}`,
+      amount: { amount: spent, currency: budget.currency },
+      limit: { amount: budget.limit, currency: budget.currency },
+      percentage: budget.limit === 0 ? null : round1((spent / budget.limit) * 100),
+      from,
+      to,
+      type: "EXPENSE",
+      categoryId: budget.categoryId,
+    },
+    { subject: name, percentageMeaning: "usado del límite" },
+  );
 }
 
 function summarize(
@@ -275,22 +286,37 @@ function groupedEntries(
     }
     const ranked = [...groups].sort((a, b) => b[1] - a[1]).slice(0, limit);
     for (const [key, amount] of ranked) {
+      const name = groupName(query.kind, key, catalog);
       entries.push(
-        entry({
-          label: `${kind} en ${groupName(query.kind, key, catalog)}, ${period}`,
-          amount: { amount, currency },
-          percentage: total === 0 ? null : round1((amount / total) * 100),
-          from: range.from,
-          to: range.to,
-          type: filters.type,
-          ...ids(filters),
-          ...(query.kind === "BY_CATEGORY" ? { categoryId: key } : {}),
-          ...(query.kind === "BY_TAG" ? { tagId: key } : {}),
-          ...(query.kind === "BY_PAYMENT_METHOD" ? { paymentMethodId: key } : {}),
-          ...(query.kind === "BY_MEMBER" ? { memberId: key } : {}),
-        }),
+        entry(
+          {
+            label: `${kind} en ${name}, ${period}`,
+            amount: { amount, currency },
+            percentage: total === 0 ? null : round1((amount / total) * 100),
+            from: range.from,
+            to: range.to,
+            type: filters.type,
+            ...ids(filters),
+            ...(query.kind === "BY_CATEGORY" ? { categoryId: key } : {}),
+            ...(query.kind === "BY_TAG" ? { tagId: key } : {}),
+            ...(query.kind === "BY_PAYMENT_METHOD" ? { paymentMethodId: key } : {}),
+            ...(query.kind === "BY_MEMBER" ? { memberId: key } : {}),
+          },
+          { subject: name, percentageMeaning: `del total de ${kind.toLowerCase()} del período` },
+        ),
       );
     }
+    // el total del período, para que «en total» tenga su propia cifra
+    entries.push(
+      entry({
+        label: `${kind} totales, ${period}`,
+        amount: { amount: total, currency },
+        from: range.from,
+        to: range.to,
+        type: filters.type,
+        ...ids(filters),
+      }),
+    );
   }
   return entries;
 }
@@ -529,7 +555,13 @@ function ids(filters: Filters) {
 
 type EntryInput = Partial<AssistantFact> & Pick<AssistantFact, "label" | "amount" | "from" | "to">;
 
-function entry(input: EntryInput, signedPercentage = false): AssistantFactEntry {
+type EntryOptions = {
+  signedPercentage?: boolean;
+  subject?: string | null;
+  percentageMeaning?: string | null;
+};
+
+function entry(input: EntryInput, options: EntryOptions = {}): AssistantFactEntry {
   return {
     fact: {
       limit: null,
@@ -542,7 +574,9 @@ function entry(input: EntryInput, signedPercentage = false): AssistantFactEntry 
       ...input,
     },
     itemTitle: null,
-    signedPercentage,
+    signedPercentage: options.signedPercentage ?? false,
+    subject: options.subject ?? null,
+    percentageMeaning: options.percentageMeaning ?? null,
   };
 }
 

@@ -56,10 +56,13 @@ type AssistantPlanRequest = {
 type AssistantComposeFact = {
   ref: string;
   label: string;
+  /** Cómo se nombra la cifra en la respuesta (categoría, etiqueta, medio o miembro); null si no tiene. */
+  name: string | null;
   /** Monto ya formateado: el modelo debe citar `{{ref}}`, no copiarlo. */
   amount: string;
   limit: string | null;
-  hasPercentage: boolean;
+  /** De qué es el porcentaje (`{{ref%}}`), p. ej. «usado del límite»; null si no tiene. */
+  percentageMeaning: string | null;
   itemTitle: string | null;
 };
 

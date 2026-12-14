@@ -5,6 +5,10 @@ import type { AssistantFactEntry } from "./assistant-query-engine.js";
 
 const MAX_ANSWER_LENGTH = 1000;
 const PLACEHOLDER = /\{\{\s*f(\d+)(%|:limit)?\s*\}\}/g;
+/** Separa una respuesta en tramos: frases, incisos y enumeraciones con «y» o «e». */
+const CLAUSE_BREAK = /[.;:!?\n,]|\s(?:y|e)\s/;
+/** Números escritos con palabras: el modelo no puede dar cifras ni años sin marcador. */
+const NUMBER_WORDS = /\b(?:mil|miles|millon|millones|billon|billones)\b/;
 const FALLBACK_MESSAGE =
   "No puedo darte esa respuesta con cifras confiables. Prueba preguntando por los gastos o " +
   "ingresos de un mes, por categoría, o por el estado de tus presupuestos.";
@@ -12,7 +16,9 @@ const FALLBACK_MESSAGE =
 /**
  * Sustituye los marcadores del modelo por las cifras calculadas. El texto que el modelo
  * escribe no puede traer cifras propias: si trae un monto, un porcentaje o un marcador que no
- * existe, la respuesta se rechaza (nunca se da una cifra aproximada).
+ * existe, la respuesta se rechaza (nunca se da una cifra aproximada). También se rechaza si
+ * cita una cifra en un tramo que nombra otra categoría, etiqueta, medio de pago o miembro de la
+ * lista y no la suya (p. ej. «en Transporte van {{f4}}» cuando f4 es Comestibles).
  */
 function renderAnswer(text: string, entries: AssistantFactEntry[]): string {
   const cleaned = plainText(text);
@@ -20,6 +26,7 @@ function renderAnswer(text: string, entries: AssistantFactEntry[]): string {
   if (hasUnsourcedFigure(cleaned.replace(PLACEHOLDER, ""))) {
     throw new AIProviderUnavailableError("el modelo escribió una cifra que no es un marcador");
   }
+  checkSubjects(cleaned, entries);
 
   const rendered = cleaned.replace(PLACEHOLDER, (_whole, index: string, suffix?: string) => {
     const found = entries[Number(index) - 1];
@@ -59,7 +66,54 @@ function plainText(text: string): string {
     .trim();
 }
 
+/**
+ * En cada tramo que nombra alguna cifra de la lista, toda cifra con nombre que se cite ahí debe
+ * ser una de las nombradas. Los nombres se comparan sin mayúsculas ni tildes, y un nombre más
+ * largo gana a uno más corto que contenga («Salud mental» antes que «Salud»).
+ */
+function checkSubjects(text: string, entries: AssistantFactEntry[]): void {
+  const subjects = [...new Set(entries.flatMap((entry) => (entry.subject ? [entry.subject] : [])))]
+    .map((subject) => ({ subject, key: normalize(subject) }))
+    .filter(({ key }) => key.length > 0)
+    .sort((a, b) => b.key.length - a.key.length);
+  if (subjects.length === 0) return;
+
+  // cada nombre se cambia por una ficha antes de cortar, por si un nombre lleva «y» o comas
+  let marked = normalize(text);
+  subjects.forEach(({ key }, index) => {
+    marked = marked.replace(
+      new RegExp(`(?<![\\p{L}\\d])${escapeRegExp(key)}(?![\\p{L}\\d])`, "gu"),
+      `§${index}§`,
+    );
+  });
+
+  for (const clause of marked.split(CLAUSE_BREAK)) {
+    const named = new Set(
+      [...clause.matchAll(/§(\d+)§/g)].map((match) => subjects[Number(match[1])]?.subject),
+    );
+    if (named.size === 0) continue;
+    for (const match of clause.matchAll(PLACEHOLDER)) {
+      const subject = entries[Number(match[1]) - 1]?.subject;
+      if (subject && !named.has(subject)) {
+        throw new AIProviderUnavailableError(`el modelo citó f${match[1]} junto a otro nombre`);
+      }
+    }
+  }
+}
+
+function normalize(text: string): string {
+  return text
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase();
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 function hasUnsourcedFigure(text: string): boolean {
+  if (NUMBER_WORDS.test(normalize(text))) return true;
   const withoutYears = text.replace(/\b(?:19|20)\d{2}\b/g, "");
   return (
     /[$€]\s?\d/.test(withoutYears) ||

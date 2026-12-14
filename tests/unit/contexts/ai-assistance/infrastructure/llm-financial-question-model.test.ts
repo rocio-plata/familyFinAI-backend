@@ -88,10 +88,20 @@ describe("LlmFinancialQuestionModel", () => {
         {
           ref: "f1",
           label: "Gastos en Comida",
+          name: null,
           amount: "$5.000",
           limit: null,
-          hasPercentage: false,
+          percentageMeaning: null,
           itemTitle: "Refrigerador",
+        },
+        {
+          ref: "f2",
+          label: "Presupuesto de Comida",
+          name: "Comida",
+          amount: "$5.000",
+          limit: "$10.000",
+          percentageMeaning: "usado del límite",
+          itemTitle: null,
         },
       ],
     });
@@ -99,5 +109,44 @@ describe("LlmFinancialQuestionModel", () => {
     assert.equal(answer, "Fueron {{f1}}.");
     assert.match(llm.requests[0]?.system ?? "", /\{\{f1\}\} = Gastos en Comida/);
     assert.match(llm.requests[0]?.system ?? "", /nunca escribas un monto/);
+    assert.match(llm.requests[0]?.system ?? "", /porcentaje \{\{f2%\}\} \(usado del límite\)/);
+    assert.doesNotMatch(llm.requests[0]?.system ?? "", /porcentaje \{\{f1%\}\}/);
+    assert.match(
+      llm.requests[0]?.system ?? "",
+      /\{\{f2\}\} = Presupuesto de Comida; se nombra «Comida»/,
+    );
+    assert.doesNotMatch(llm.requests[0]?.system ?? "", /\{\{f1\}\} = Gastos en Comida; se nombra/);
+  });
+
+  test("la redacción pide citar cada cifra junto a su nombre y no escribir años ni números en palabras", async () => {
+    const llm = new ScriptedLlmClient().replyWithJson({ answer: "Fueron {{f1}}." });
+
+    await new LlmFinancialQuestionModel(llm).compose({
+      question: "¿Cómo van?",
+      today: request.today,
+      history: [],
+      facts: [],
+    });
+
+    const system = llm.requests[0]?.system ?? "";
+    assert.match(system, /junto al nombre de su categoría/);
+    assert.match(system, /No escribas el año/);
+    assert.match(system, /ni con palabras/);
+    assert.doesNotMatch(system, /Solo puedes escribir años/);
+  });
+
+  test("la redacción sabe que las cifras vienen ordenadas, para decir cuál es la mayor sin comparar", async () => {
+    const llm = new ScriptedLlmClient().replyWithJson({ answer: "Fueron {{f1}}." });
+
+    await new LlmFinancialQuestionModel(llm).compose({
+      question: "¿En qué categoría gastamos más?",
+      today: request.today,
+      history: [],
+      facts: [],
+    });
+
+    const system = llm.requests[0]?.system ?? "";
+    assert.match(system, /de mayor a menor monto: la primera es la mayor/);
+    assert.match(system, /del más usado al menos usado/);
   });
 });
