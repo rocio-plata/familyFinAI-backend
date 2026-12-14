@@ -87,6 +87,7 @@ class AskFinancialQuestionUseCase {
           facts: result.entries.map((entry, index) => ({
             ref: `f${index + 1}`,
             label: entry.fact.label,
+            name: entry.subject,
             amount: formatMoney(entry.fact.amount),
             limit: entry.fact.limit ? formatMoney(entry.fact.limit) : null,
             percentageMeaning:

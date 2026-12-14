@@ -201,6 +201,9 @@ describe("AskFinancialQuestionUseCase", () => {
     const sent = model.composeRequests[0]?.facts ?? [];
     assert.equal(sent[0]?.percentageMeaning, "del total de gastos del período");
     assert.equal(sent[2]?.percentageMeaning, null);
+    assert.equal(sent[0]?.name, "Supermercado");
+    assert.equal(sent[1]?.name, "Transporte");
+    assert.equal(sent[2]?.name, null);
   });
 
   test("los presupuestos explican que el porcentaje es lo usado del límite", async () => {

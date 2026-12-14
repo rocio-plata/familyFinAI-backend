@@ -176,6 +176,7 @@ function buildComposePrompt(request: AssistantComposeRequest): string {
   const facts = request.facts.map((fact) =>
     [
       `{{${fact.ref}}} = ${fact.label}`,
+      fact.name ? `se nombra «${fact.name}»` : null,
       fact.limit ? `límite {{${fact.ref}:limit}}` : null,
       fact.percentageMeaning ? `porcentaje {{${fact.ref}%}} (${fact.percentageMeaning})` : null,
       fact.itemTitle ? `descrito como «${fact.itemTitle}»` : null,
@@ -197,10 +198,16 @@ function buildComposePrompt(request: AssistantComposeRequest): string {
       "«este mes» o el nombre del mes. No sumes, restes ni compares números: si necesitas una " +
       "diferencia o un total, usa el marcador que ya la trae, y si no existe, no lo menciones. " +
       "Si los montos están en monedas distintas, no las mezcles.",
-    "Cita cada cifra junto al nombre de su categoría, etiqueta, medio de pago o miembro, tal " +
-      "como aparece en la lista, en la misma frase: «En Transporte van {{f2}}». Revisa que el " +
+    "Cita cada cifra junto al nombre de su categoría, etiqueta, medio de pago o miembro, en la " +
+      "misma frase, escrito como dice «se nombra» y sin copiar la descripción: «En Transporte " +
+      "van {{f2}}», no «En Gastos en Transporte». Un nombre es solo eso: una categoría llamada " +
+      "«Familia» es una categoría más, no el total de la familia. Revisa que el " +
       "marcador sea el de ese nombre y no el de la línea vecina. Cada porcentaje dice de qué es: " +
       "úsalo con ese sentido.",
+    "El orden de la lista ya responde cuál es mayor, sin que compares: las cifras de un mismo " +
+      "desglose («Gastos en …», «Ingresos en …») y los mayores movimientos vienen ordenados de " +
+      "mayor a menor monto: la primera es la mayor. Los presupuestos vienen del más usado al " +
+      "menos usado. El total del período, si está, va al final de su desglose.",
     "Si das recomendaciones de ahorro, básalas en estas mismas cifras y sé breve.",
     "Cifras disponibles:",
     ...facts,
