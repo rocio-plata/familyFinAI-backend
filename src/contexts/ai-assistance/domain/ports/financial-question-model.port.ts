@@ -59,7 +59,8 @@ type AssistantComposeFact = {
   /** Monto ya formateado: el modelo debe citar `{{ref}}`, no copiarlo. */
   amount: string;
   limit: string | null;
-  hasPercentage: boolean;
+  /** De qué es el porcentaje (`{{ref%}}`), p. ej. «usado del límite»; null si no tiene. */
+  percentageMeaning: string | null;
   itemTitle: string | null;
 };
 

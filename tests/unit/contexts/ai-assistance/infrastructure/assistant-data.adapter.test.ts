@@ -167,7 +167,9 @@ describe("FinancialDataAssistantAdapter", () => {
       [
         ["Gastos en Comida", { amount: 10_000, currency: "CLP" }],
         ["Gastos en Antigua", { amount: 4000, currency: "CLP" }],
+        ["Gastos totales", { amount: 14_000, currency: "CLP" }],
         ["Gastos en Comida", { amount: 2500, currency: "USD" }],
+        ["Gastos totales", { amount: 2500, currency: "USD" }],
       ],
     );
   });

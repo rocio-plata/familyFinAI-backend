@@ -1,8 +1,10 @@
 // src/contexts/ai-assistance/application/commands/ask-financial-question.usecase.ts
 import type { FamilyId } from "../../../family-access/domain/value-objects/family-id.js";
 import type { UserId } from "../../../family-access/domain/value-objects/user-id.js";
+import { AIProviderUnavailableError } from "../../domain/errors/ai-provider-unavailable.error.js";
 import type { AssistantDataPort } from "../../domain/ports/assistant-data.port.js";
 import type {
+  AssistantComposeRequest,
   AssistantModelCatalog,
   FinancialQuestionModelPort,
 } from "../../domain/ports/financial-question-model.port.js";
@@ -11,7 +13,10 @@ import type { AssistantQuestion } from "../../domain/value-objects/assistant-que
 import type { AiUsagePolicy } from "../services/ai-usage-policy.js";
 import { renderAnswer, sanitizeMessage } from "../services/assistant-answer-renderer.js";
 import { formatMoney } from "../services/assistant-money-format.js";
-import { AssistantQueryEngine } from "../services/assistant-query-engine.js";
+import {
+  type AssistantFactEntry,
+  AssistantQueryEngine,
+} from "../services/assistant-query-engine.js";
 
 type AskFinancialQuestionInput = {
   familyId: FamilyId;
@@ -75,7 +80,7 @@ class AskFinancialQuestionUseCase {
       } else if (result.entries.length === 0) {
         answer = sanitizeMessage("No encontré datos para responder esa pregunta.");
       } else {
-        const text = await this.model.compose({
+        const request: AssistantComposeRequest = {
           question,
           today,
           history,
@@ -84,11 +89,12 @@ class AskFinancialQuestionUseCase {
             label: entry.fact.label,
             amount: formatMoney(entry.fact.amount),
             limit: entry.fact.limit ? formatMoney(entry.fact.limit) : null,
-            hasPercentage: entry.fact.percentage !== null,
+            percentageMeaning:
+              entry.fact.percentage === null ? null : (entry.percentageMeaning ?? "porcentaje"),
             itemTitle: entry.itemTitle,
           })),
-        });
-        answer = renderAnswer(text, result.entries);
+        };
+        answer = await this.composeAnswer(request, result.entries);
         facts = result.entries.map((entry) => entry.fact);
       }
     }
@@ -98,6 +104,23 @@ class AskFinancialQuestionUseCase {
       ? await this.usagePolicy.status(userId)
       : { limit: 0, used: 0, remaining: 0, resetsAt: new Date().toISOString() };
     return { answer, facts, usage };
+  }
+
+  /**
+   * Redacta y sustituye las cifras. Si la redacción se rechaza (una cifra propia o citada junto a
+   * otro nombre) se pide una vez más; un fallo del proveedor al redactar no se reintenta.
+   */
+  private async composeAnswer(
+    request: AssistantComposeRequest,
+    entries: AssistantFactEntry[],
+  ): Promise<string> {
+    const first = await this.model.compose(request);
+    try {
+      return renderAnswer(first, entries);
+    } catch (error) {
+      if (!(error instanceof AIProviderUnavailableError)) throw error;
+    }
+    return renderAnswer(await this.model.compose(request), entries);
   }
 }
 

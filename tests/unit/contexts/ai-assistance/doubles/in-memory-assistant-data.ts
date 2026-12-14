@@ -82,7 +82,8 @@ class ScriptedQuestionModel implements FinancialQuestionModelPort {
 
   constructor(
     private readonly planResult: AssistantPlan | Error,
-    private readonly composeResult: string | Error = "Respuesta {{f1}}.",
+    /** Una redacción, o varias en orden (la última se repite). */
+    private readonly composeResult: string | Error | Array<string | Error> = "Respuesta {{f1}}.",
   ) {}
 
   async plan(request: AssistantPlanRequest): Promise<AssistantPlan> {
@@ -93,8 +94,11 @@ class ScriptedQuestionModel implements FinancialQuestionModelPort {
 
   async compose(request: AssistantComposeRequest): Promise<string> {
     this.composeRequests.push(request);
-    if (this.composeResult instanceof Error) throw this.composeResult;
-    return this.composeResult;
+    const results = Array.isArray(this.composeResult) ? this.composeResult : [this.composeResult];
+    const result = results[Math.min(this.composeRequests.length, results.length) - 1];
+    if (result === undefined) throw new Error("sin redacción configurada");
+    if (result instanceof Error) throw result;
+    return result;
   }
 }
 

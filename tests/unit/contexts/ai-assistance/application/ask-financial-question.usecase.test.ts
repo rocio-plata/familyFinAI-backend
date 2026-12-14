@@ -182,6 +182,76 @@ describe("AskFinancialQuestionUseCase", () => {
     await assert.rejects(useCase(data, model).execute(input()), AIProviderUnavailableError);
   });
 
+  test("por categoría añade el total del período y explica de qué es cada porcentaje", async () => {
+    const data = new InMemoryAssistantData([
+      item({ amount: 6000 }),
+      item({ amount: 4000, categoryId: TRANSPORT_ID }),
+    ]);
+    const model = new ScriptedQuestionModel(
+      queryPlan(query({ kind: "BY_CATEGORY" })),
+      "Gastaron {{f3}} en total.",
+    );
+
+    const result = await useCase(data, model).execute(input("¿En qué categoría gastamos más?"));
+
+    assert.equal(result.answer, "Gastaron $10.000 en total.");
+    assert.equal(result.facts.length, 3);
+    assert.match(result.facts[2]?.label ?? "", /^Gastos totales, /);
+    assert.equal(result.facts[2]?.percentage, null);
+    const sent = model.composeRequests[0]?.facts ?? [];
+    assert.equal(sent[0]?.percentageMeaning, "del total de gastos del período");
+    assert.equal(sent[2]?.percentageMeaning, null);
+  });
+
+  test("los presupuestos explican que el porcentaje es lo usado del límite", async () => {
+    const data = new InMemoryAssistantData(
+      [item({ amount: 50_000, day: "2026-12-04" })],
+      [{ categoryId: FOOD_ID, limit: 100_000, currency: "CLP" }],
+    );
+    const model = new ScriptedQuestionModel(queryPlan(query({ kind: "BUDGETS" })), "{{f1}}");
+
+    await useCase(data, model).execute(input("¿Cómo van los presupuestos?"));
+
+    assert.equal(model.composeRequests[0]?.facts[0]?.percentageMeaning, "usado del límite");
+  });
+
+  test("si la redacción cita una cifra junto a otro nombre, la pide otra vez", async () => {
+    const data = new InMemoryAssistantData([
+      item({ amount: 6000 }),
+      item({ amount: 4000, categoryId: TRANSPORT_ID }),
+    ]);
+    const model = new ScriptedQuestionModel(queryPlan(query({ kind: "BY_CATEGORY" })), [
+      "En Transporte van {{f1}}.",
+      "En Transporte van {{f2}}.",
+    ]);
+
+    const result = await useCase(data, model).execute(input());
+
+    assert.equal(result.answer, "En Transporte van $4.000.");
+    assert.equal(model.composeRequests.length, 2);
+    assert.equal((await usage.status(userId.toString())).used, 1);
+  });
+
+  test("si la segunda redacción también se rechaza, falla sin gastar cuota", async () => {
+    const data = new InMemoryAssistantData([item({ amount: 5000 })]);
+    const model = new ScriptedQuestionModel(queryPlan(query()), [
+      "Gastaron $9.999.",
+      "En diciembre de dos mil veintiocho gastaron {{f1}}.",
+    ]);
+
+    await assert.rejects(useCase(data, model).execute(input()), AIProviderUnavailableError);
+    assert.equal(model.composeRequests.length, 2);
+    assert.equal((await usage.status(userId.toString())).used, 0);
+  });
+
+  test("un fallo del proveedor al redactar no se reintenta", async () => {
+    const data = new InMemoryAssistantData([item({ amount: 5000 })]);
+    const model = new ScriptedQuestionModel(queryPlan(query()), new AIProviderUnavailableError());
+
+    await assert.rejects(useCase(data, model).execute(input()), AIProviderUnavailableError);
+    assert.equal(model.composeRequests.length, 1);
+  });
+
   test("con la cuota agotada no llama al proveedor", async () => {
     const model = new ScriptedQuestionModel(queryPlan(query()));
     for (let count = 0; count < 3; count++) await usage.consume(userId.toString());
