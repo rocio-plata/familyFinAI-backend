@@ -2,6 +2,24 @@
 
 > Smarter family finances.
 
+## Entrega del proyecto final
+
+| Qué | Dónde |
+|---|---|
+| Repositorio del backend (este) | https://github.com/rocio-plata/familyFinAI-backend |
+| Repositorio de la app Android | https://github.com/rocio-plata/FamilyFinAIApp |
+| Backend desplegado (Render + Neon) | https://familyfinai-backend.onrender.com · estado en [`/health`](https://familyfinai-backend.onrender.com/health) |
+| APK de la app | _Pendiente: enlace a la GitHub Release de la app_ |
+| Usuario de prueba | _Pendiente: correo de la cuenta de demostración_ |
+| Contraseña de prueba | _Pendiente_ |
+| Presentación (slides) | _Pendiente: enlace público_ |
+| Vídeo de demostración | _Pendiente: enlace público_ |
+
+El backend es una API REST sin interfaz propia: se usa desde la app Android. El usuario de prueba sirve tanto en la app como para llamar a la API (`POST /auth/login`).
+
+> [!NOTE]
+> El servicio usa el plan gratuito de Render, que lo suspende tras unos 15 minutos sin uso. La primera petición después de una pausa puede tardar alrededor de un minuto; las siguientes responden con normalidad.
+
 ## a. Descripción general
 
 **FamilyFin AI** es una aplicación móvil para la gestión colaborativa de las finanzas familiares. Varios miembros de una misma familia registran gastos e ingresos, consultan una economía compartida y reciben asistencia de inteligencia artificial para simplificar el registro y generar insights — siempre bajo la filosofía de **"la IA propone, el usuario confirma"**.
@@ -37,8 +55,8 @@ Criterio guía: **minimizar dependencias externas** para mantener control sobre 
 
 1. **Clonar el repositorio**
    ```bash
-   git clone git@github.com:TU_USUARIO/familyfin-backend.git
-   cd familyfin-backend
+   git clone https://github.com/rocio-plata/familyFinAI-backend.git
+   cd familyFinAI-backend
    ```
 
 2. **Instalar dependencias**
@@ -60,6 +78,8 @@ Criterio guía: **minimizar dependencias externas** para mantener control sobre 
    ```
 
    `.env` no se versiona. También puedes omitir `PERSISTENCE_MODE` para usar `memory`; en ese modo los datos se pierden al reiniciar el proceso.
+
+   La IA usa por defecto adaptadores *fake* deterministas, sin red ni costo. Para usar un proveedor real, elige `groq` o `gemini` en `AI_PROVIDER` (texto), `AI_RECEIPT_PROVIDER` (recibos) y `AI_ASSISTANT_PROVIDER` (Asistente), y define su API key (`GROQ_API_KEY` o `GEMINI_API_KEY`). Todas las variables, con sus modelos y valores por defecto, están documentadas en `.env.example`.
 
 4. **Inicializar PostgreSQL local** (opcional)
    ```bash
@@ -99,6 +119,15 @@ Criterio guía: **minimizar dependencias externas** para mantener control sobre 
    npm start
    ```
 
+### Despliegue
+
+El servicio desplegado corre en Render con la base de datos en Neon. Para desplegarlo en Render o en un servicio similar de Node.js:
+
+- **Build:** `npm ci && npm run build`. **Arranque:** `npm start` (escucha en `PORT`, que define la plataforma).
+- **Variables de entorno:** `PERSISTENCE_MODE=postgres`, `DATABASE_URL` (connection string de Neon con `sslmode=require`), un `JWT_SECRET` largo y aleatorio, y las de IA si se usa un proveedor real. Ninguna se versiona.
+- **Migraciones:** aplicarlas sobre la base de producción con `npm run db:migrate` y su `DATABASE_URL` antes de arrancar una versión que las necesite.
+- **Comprobación:** `GET /health` responde `{"status":"ok"}`.
+
 ### Scripts disponibles (`package.json`)
 
 | Script | Descripción |
@@ -131,9 +160,9 @@ src/
 │   ├── identity/             # Registro, login, perfil y cambio de contraseña
 │   ├── family-access/        # Familias, miembros, invitaciones y roles
 │   ├── financial-tracking/   # Items financieros, categorías y tags — core domain
-│   ├── budgeting/            # Dominio inicial de presupuestos mensuales
-│   ├── reporting/            # Read model inicial para agregaciones y consultas
-│   └── ai-assistance/        # Sugerencias de texto/recibos, HTTP y persistencia
+│   ├── budgeting/            # Presupuestos por categoría y mes
+│   ├── reporting/            # Read models para agregaciones y consultas
+│   └── ai-assistance/        # Sugerencias de texto y recibos, Asistente y cuota de IA
 ├── shared-kernel/            # Primitivas y errores compartidos entre contextos
 └── platform/                 # Fastify, PostgreSQL/Drizzle, auth y event bus
 
@@ -178,8 +207,14 @@ Para el detalle del estado de cada contexto, ver `docs/estructura-proyecto.md`.
 - **Medios de pago**: entidades, preferencias por usuario y familia, casos de uso, rutas HTTP, tests unitarios HTTP, tests de integración PostgreSQL, read model por período y repositorios Drizzle. Al crear una familia se generan los medios por defecto y al aceptar una invitación se asigna el default del nuevo miembro. La migración está aplicada; `npm run db:reset` no conserva datos anteriores ni requiere backfill.
 - **Presupuestos**: presupuestos por categoría y mes, copia del mes anterior, persistencia InMemory/Drizzle y cinco rutas HTTP bajo `/families/:familyId/budgets`.
 - **Reportes**: read models materializados por categoría y medio de pago, seis queries, ocho handlers, persistencia InMemory/Drizzle, seis rutas HTTP y tests HTTP/e2e, incluida `/families/:familyId/reports/by-payment-method`.
-- **Asistencia con IA**: sugerencias de texto y recibos bajo la filosofía "la IA propone, el usuario confirma". Incluye adaptadores fake determinísticos, confirmación contra `Financial Tracking`, historial comercio-categoría y persistencia PostgreSQL.
+- **Asistencia con IA**: sugerencias a partir de texto libre y de fotos de recibos bajo la filosofía "la IA propone, el usuario confirma": nada se guarda hasta que la persona confirma, y la confirmación pasa por `CreateFinancialItem` de `Financial Tracking`. Incluye historial comercio-categoría y persistencia PostgreSQL.
+- **Asistente**: responde preguntas en lenguaje natural sobre las finanzas de la familia (`POST /families/:familyId/assistant/questions`). Las cifras las calcula el servidor y el modelo solo redacta citándolas; una respuesta con cifras propias del modelo se rechaza.
+- **Proveedores de IA intercambiables**: Groq o Gemini para texto, recibos y Asistente, configurados por separado, con adaptadores *fake* deterministas por defecto. Cuota diaria por persona compartida entre sugerencias y Asistente (`GET /families/:familyId/ai-usage`, 30 por defecto; `429` al agotarse).
 - **Seguridad y aislamiento**: autenticación por JWT, refresh tokens rotables y autorización mediante pertenencia a la familia.
+
+## f. Usuario de prueba
+
+El usuario y la contraseña de la cuenta de demostración están en [Entrega del proyecto final](#entrega-del-proyecto-final). La cuenta existe en el backend desplegado y tiene datos de ejemplo. Para desarrollo local no hay usuarios precargados: crea uno con `POST /auth/register` o desde la app.
 
 ---
 
@@ -191,6 +226,7 @@ El backend sigue **Domain-Driven Design (DDD)** con **arquitectura hexagonal** (
 
 | Contexto | Responsabilidad | Rol |
 |---|---|---|
+| **Identity** | Registro, login, perfil y contraseña | Soporte — identidad de cada persona |
 | **Family & Access** | Familias, miembros, invitaciones, roles | Upstream — ancla al resto |
 | **Financial Tracking** | Items financieros, categorías, tags | Core domain |
 | **Budgeting** | Presupuestos mensuales por categoría | Soporte |
@@ -225,7 +261,9 @@ El backend sigue **Domain-Driven Design (DDD)** con **arquitectura hexagonal** (
 
 - `NaturalLanguageParserPort` → interpretación de texto libre.
 - `ReceiptScannerPort` → escaneo de recibos, siempre produce una única `ReceiptSuggestion`.
-- `NaturalLanguageQueryPort` → *(pendiente de definir)* consultas en lenguaje natural sobre las finanzas familiares.
+- `FinancialQuestionModelPort` → preguntas en lenguaje natural sobre las finanzas familiares: interpreta la pregunta y redacta la respuesta con las cifras que calcula el servidor (`AssistantDataPort`).
+
+Cada puerto tiene un adaptador sobre un LLM (Groq o Gemini) y un doble *fake* determinista, que es el predeterminado.
 
 Antes de invocar a un proveedor de IA, los casos de uso consultan primero el historial de asociaciones ya conocidas (`MerchantCategoryHistory`), evitando llamadas innecesarias y reduciendo costes.
 
@@ -253,18 +291,20 @@ El desarrollo de casos de uso sigue **TDD** (Red → Green → Refactor), con `n
 
 **Implementado (dominio, aplicación e infraestructura, con TDD y dobles in-memory):**
 
-- **Family & Access** — los casos de uso de familias, miembros, invitaciones, roles, moneda y orden de familias, junto con sus rutas HTTP, repositorios in-memory y adaptadores Drizzle sobre PostgreSQL.
-- **Financial Tracking** (core domain) — los casos de uso de movimientos financieros, categorías, tags y medios de pago, junto con sus rutas HTTP, repositorios in-memory y adaptadores Drizzle sobre PostgreSQL, todos compuestos en el módulo y expuestos por HTTP. Sus handlers de ciclo de vida de medios de pago están suscritos al `EventBus`, y las rutas tienen tests HTTP dedicados además de cobertura de integración/e2e.
-- **Reporting & Analytics** — read model `CategoryPeriodAggregate` y `PaymentMethodPeriodAggregate`, seis queries, ocho event handlers, persistencia InMemory y Drizzle, composición, suscripciones al `EventBus` y seis rutas HTTP (incluida `/reports/by-payment-method`). Migraciones PostgreSQL aplicadas; la ruta por medio de pago tiene tests HTTP y e2e dedicados.
-- Eventos de dominio entre contextos, event bus in-process (`platform/events`), y flujo de autenticación/autorización (JWT con rotación de refresh tokens, middlewares `authenticate`/`requireFamilyMembership`) en `platform/auth`.
-- Anticorruption layer de `AI Assistance` con adaptadores sobre Groq y Gemini para texto (`AI_PROVIDER`) y recibos (`AI_RECEIPT_PROVIDER`), configurados por separado, y dobles deterministas (`FakeNaturalLanguageParser`, `FakeReceiptScanner`) por defecto.
+- **Identity** — registro, login, perfil y cambio de contraseña, con JWT de acceso y refresh tokens rotatorios.
+- **Family & Access** — familias, miembros, invitaciones, roles, moneda, orden de familias y notificaciones dentro de la app, con rutas HTTP, repositorios in-memory y adaptadores Drizzle sobre PostgreSQL.
+- **Financial Tracking** (core domain) — movimientos, categorías (con reactivar, reordenar, ícono y color), tags y medios de pago, con rutas HTTP, tests HTTP dedicados y cobertura de integración y E2E. Sus handlers de ciclo de vida de medios de pago están suscritos al `EventBus`.
+- **Budgeting** — presupuestos por categoría y mes, copia del mes anterior y limpieza al eliminar categorías, con persistencia InMemory/Drizzle y cinco rutas HTTP.
+- **Reporting & Analytics** — read models por categoría y por medio de pago, seis queries, ocho event handlers y seis rutas HTTP.
+- **AI Assistance** — sugerencias de texto y de recibos, confirmación idempotente, descarte, sugerencias pendientes, Asistente de preguntas y cuota diaria por persona, con proveedores Groq y Gemini y dobles deterministas.
+- Eventos de dominio entre contextos con un event bus in-process (`platform/events`) y autenticación/autorización (`authenticate` y `requireFamilyMembership`) en `platform/auth`.
+- Despliegue en Render con PostgreSQL en Neon.
 
-**Pendiente:**
+**Pendiente** (detalle en [`docs/pendientes.md`](docs/pendientes.md)):
 
-- `Budgeting`: presupuestos por mes (cuatro comandos y una query), limpieza al eliminar categorías, persistencia InMemory/Drizzle y cinco rutas HTTP implementados con pruebas; pendientes en la documentación de Budgeting.
-- Automatizar en CI la ejecución de las suites PostgreSQL y la verificación reproducible de migraciones.
-- `AI Assistance`: las Fases 0-4 están implementadas: dominio, adaptadores fake, cuatro casos de uso núcleo, cuatro rutas HTTP, persistencia Drizzle/in-memory, migración y composición. Quedan pendientes `AskFinancialQuestion`, `GenerateInsights` y rate limiting.
-- Proveedores reales para `AI Assistance` (OpenAI, Anthropic u otro), como sustitución futura de los adaptadores fake actuales.
-- `NaturalLanguageQueryPort` (consultas en lenguaje natural sobre las finanzas familiares) y el resto de los puertos/adaptadores de IA.
-- La ruta HTTP resuelve la moneda por defecto de la familia antes de invocar `CreateFinancialItem`; el caso de uso recibe un `Money` ya construido como contrato de aplicación.
-- Roles/permisos granulares para los casos de uso de `FinancialItem` (`CreateFinancialItem`, `UpdateFinancialItem`, `ReclassifyFinancialItem`, `DeleteFinancialItem` no validan rol todavía) y estrategia de despliegue.
+- Probar con fotos y preguntas reales los proveedores de recibos y del Asistente, y fijar los modelos de producción.
+- `GenerateInsights` no se implementa en el backend: lo destacado del mes se calcula en la app.
+- Notificaciones por correo para las invitaciones (hoy solo existen dentro de la app).
+- Proteger la confirmación frente a dos confirmaciones simultáneas de la misma sugerencia.
+- Automatizar en CI las suites de integración y E2E y la verificación de las migraciones.
+- Revisar si `Budgeting` y `Financial Tracking` necesitan permisos más granulares por rol.
