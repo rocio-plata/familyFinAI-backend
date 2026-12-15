@@ -530,6 +530,23 @@ Devuelve un movimiento de la familia por su id, o `null` si no existe o pertenec
 - **Entrada**: `familyId`, `itemId`.
 - **Errores posibles**: ninguno propio.
 
+### 34. ReactivatePaymentMethod
+
+Inversa de `DeprecatePaymentMethod`: devuelve a `Active` un medio de pago archivado.
+
+- **Actor**: cualquier `Member` de la familia.
+- **Entrada**: `familyId`, `requestedBy`, `paymentMethodId`.
+- **Flujo principal**:
+  1. Se valida que quien solicita pertenezca a la familia.
+  2. Se busca el medio y se valida que pertenezca a la familia solicitada.
+  3. Se marca como `Active` y se persiste. Si ya estaba activo no cambia nada (idempotente).
+- **Nota**: no se comprueban duplicados, porque `CreatePaymentMethod` y `RenamePaymentMethod` ya
+  impiden repetir un nombre entre los medios activos y archivados de la familia.
+- **Errores posibles**: `InsufficientRoleError`, `PaymentMethodNotFoundError`.
+- **Eventos disparados**: ninguno definido.
+- **Integración HTTP**: implementada en `/families/:familyId/payment-methods/:paymentMethodId/reactivate`
+  (BG-02 de la spec 006 de la app).
+
 ## Resumen de errores nuevos a definir
 
 | Error | Casos de uso donde aparece | ¿Ya existe? |

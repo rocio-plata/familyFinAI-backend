@@ -5479,6 +5479,42 @@
           }
         },
         {
+          "name": "Reactivate Payment Method (Cheque Diferido)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/families/{{defaultFamilyIdA}}/payment-methods/{{paymentMethodIdCheque}}/reactivate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "families",
+                "{{defaultFamilyIdA}}",
+                "payment-methods",
+                "{{paymentMethodIdCheque}}",
+                "reactivate"
+              ]
+            }
+          }
+        },
+        {
           "name": "Set Default a medio deprecado (debe fallar 400)",
           "event": [
             {
