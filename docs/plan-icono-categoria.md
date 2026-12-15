@@ -1,5 +1,9 @@
 # Plan de implementación — Ícono en Categorías
 
+> **Documento histórico.** Registra un plan, una revisión o un diseño ya ejecutados y puede
+> contener estados o códigos de error que cambiaron después. El estado vigente está en `README.md`,
+> `docs/api-contract.md`, `docs/uses-cases/` y `docs/pendientes.md`.
+
 ## Resumen
 
 Se agrega un campo `icon` a `Category`: una clave de texto (no una imagen ni un recurso de UI) tomada de un catálogo de íconos acordado entre backend y frontend. Se guarda en el backend para que todos los miembros de una familia vean el mismo ícono para la misma categoría, sin importar el dispositivo.

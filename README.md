@@ -10,12 +10,10 @@
 | Repositorio de la app Android | https://github.com/rocio-plata/FamilyFinAIApp |
 | Backend desplegado (Render + Neon) | https://familyfinai-backend.onrender.com · estado en [`/health`](https://familyfinai-backend.onrender.com/health) |
 | APK de la app | _Pendiente: enlace a la GitHub Release de la app_ |
-| Usuario de prueba | _Pendiente: correo de la cuenta de demostración_ |
-| Contraseña de prueba | _Pendiente_ |
 | Presentación (slides) | _Pendiente: enlace público_ |
 | Vídeo de demostración | _Pendiente: enlace público_ |
 
-El backend es una API REST sin interfaz propia: se usa desde la app Android. El usuario de prueba sirve tanto en la app como para llamar a la API (`POST /auth/login`).
+El backend es una API REST sin interfaz propia: se usa desde la app Android.
 
 > [!NOTE]
 > El servicio usa el plan gratuito de Render, que lo suspende tras unos 15 minutos sin uso. La primera petición después de una pausa puede tardar alrededor de un minuto; las siguientes responden con normalidad.
@@ -206,15 +204,11 @@ Para el detalle del estado de cada contexto, ver `docs/estructura-proyecto.md`.
 - **Registro financiero**: categorías, tags y movimientos de gastos/ingresos, con filtros y protección de datos por familia.
 - **Medios de pago**: entidades, preferencias por usuario y familia, casos de uso, rutas HTTP, tests unitarios HTTP, tests de integración PostgreSQL, read model por período y repositorios Drizzle. Al crear una familia se generan los medios por defecto y al aceptar una invitación se asigna el default del nuevo miembro. La migración está aplicada; `npm run db:reset` no conserva datos anteriores ni requiere backfill.
 - **Presupuestos**: presupuestos por categoría y mes, copia del mes anterior, persistencia InMemory/Drizzle y cinco rutas HTTP bajo `/families/:familyId/budgets`.
-- **Reportes**: read models materializados por categoría y medio de pago, seis queries, ocho handlers, persistencia InMemory/Drizzle, seis rutas HTTP y tests HTTP/e2e, incluida `/families/:familyId/reports/by-payment-method`.
+- **Reportes**: read models materializados por categoría y medio de pago, seis queries, diez handlers, persistencia InMemory/Drizzle, seis rutas HTTP y tests HTTP/e2e, incluida `/families/:familyId/reports/by-payment-method`.
 - **Asistencia con IA**: sugerencias a partir de texto libre y de fotos de recibos bajo la filosofía "la IA propone, el usuario confirma": nada se guarda hasta que la persona confirma, y la confirmación pasa por `CreateFinancialItem` de `Financial Tracking`. Incluye historial comercio-categoría y persistencia PostgreSQL.
 - **Asistente**: responde preguntas en lenguaje natural sobre las finanzas de la familia (`POST /families/:familyId/assistant/questions`). Las cifras las calcula el servidor y el modelo solo redacta citándolas; una respuesta con cifras propias del modelo se rechaza.
 - **Proveedores de IA intercambiables**: Groq o Gemini para texto, recibos y Asistente, configurados por separado, con adaptadores *fake* deterministas por defecto. Cuota diaria por persona compartida entre sugerencias y Asistente (`GET /families/:familyId/ai-usage`, 30 por defecto; `429` al agotarse).
 - **Seguridad y aislamiento**: autenticación por JWT, refresh tokens rotables y autorización mediante pertenencia a la familia.
-
-## f. Usuario de prueba
-
-El usuario y la contraseña de la cuenta de demostración están en [Entrega del proyecto final](#entrega-del-proyecto-final). La cuenta existe en el backend desplegado y tiene datos de ejemplo. Para desarrollo local no hay usuarios precargados: crea uno con `POST /auth/register` o desde la app.
 
 ---
 
@@ -250,8 +244,8 @@ El backend sigue **Domain-Driven Design (DDD)** con **arquitectura hexagonal** (
 
 #### Principales eventos publicados
 
-- `Family & Access`: `FamilyCreated`, `MemberInvited`, `InvitationAccepted`, `MemberRemoved`, `MemberRoleChanged`
-- `Financial Tracking`: `ItemRecorded`, `ItemAmountChanged`, `ItemReclassified`, `ItemDeleted`, `ItemPaymentMethodChanged`, `ItemOccurredOnChanged`, `CategoryDeprecated`, `TagDeprecated`
+- `Family & Access`: `FamilyCreated`, `MemberInvited`, `InvitationAccepted`, `InvitationDeclined`, `MemberRemoved`, `MemberRoleChanged`
+- `Financial Tracking`: `ItemRecorded`, `ItemAmountChanged`, `ItemReclassified`, `ItemDeleted`, `ItemPaymentMethodChanged`, `ItemOccurredOnChanged`, `CategoryCreated`, `CategoryDeprecated`, `CategoryReactivated`, `CategoryDeleted`, `TagCreated`, `TagDeprecated`, `TagReactivated`
 - `Budgeting`: `BudgetCreated`
 - `AI Assistance`: `SuggestionGenerated`, `SuggestionConfirmed`, `SuggestionDiscarded`, `MerchantCategoryLearned`
 
@@ -265,7 +259,7 @@ El backend sigue **Domain-Driven Design (DDD)** con **arquitectura hexagonal** (
 
 Cada puerto tiene un adaptador sobre un LLM (Groq o Gemini) y un doble *fake* determinista, que es el predeterminado.
 
-Antes de invocar a un proveedor de IA, los casos de uso consultan primero el historial de asociaciones ya conocidas (`MerchantCategoryHistory`), evitando llamadas innecesarias y reduciendo costes.
+Al confirmar una sugerencia de recibo se guarda qué categoría y etiqueta eligió la familia para ese comercio (`MerchantCategoryHistory`). En el siguiente recibo del mismo comercio, esa elección pesa más que la categoría que propone el modelo.
 
 ### Autenticación y autorización
 
@@ -295,15 +289,16 @@ El desarrollo de casos de uso sigue **TDD** (Red → Green → Refactor), con `n
 - **Family & Access** — familias, miembros, invitaciones, roles, moneda, orden de familias y notificaciones dentro de la app, con rutas HTTP, repositorios in-memory y adaptadores Drizzle sobre PostgreSQL.
 - **Financial Tracking** (core domain) — movimientos, categorías (con reactivar, reordenar, ícono y color), tags y medios de pago, con rutas HTTP, tests HTTP dedicados y cobertura de integración y E2E. Sus handlers de ciclo de vida de medios de pago están suscritos al `EventBus`.
 - **Budgeting** — presupuestos por categoría y mes, copia del mes anterior y limpieza al eliminar categorías, con persistencia InMemory/Drizzle y cinco rutas HTTP.
-- **Reporting & Analytics** — read models por categoría y por medio de pago, seis queries, ocho event handlers y seis rutas HTTP.
+- **Reporting & Analytics** — read models por categoría y por medio de pago, seis queries, diez event handlers y seis rutas HTTP. La app no los usa: calcula el dashboard y los reportes con los movimientos.
 - **AI Assistance** — sugerencias de texto y de recibos, confirmación idempotente, descarte, sugerencias pendientes, Asistente de preguntas y cuota diaria por persona, con proveedores Groq y Gemini y dobles deterministas.
 - Eventos de dominio entre contextos con un event bus in-process (`platform/events`) y autenticación/autorización (`authenticate` y `requireFamilyMembership`) en `platform/auth`.
 - Despliegue en Render con PostgreSQL en Neon.
 
 **Pendiente** (detalle en [`docs/pendientes.md`](docs/pendientes.md)):
 
-- Probar con fotos y preguntas reales los proveedores de recibos y del Asistente, y fijar los modelos de producción.
+- Probar la lectura de recibos con la foto de una boleta real hecha con un teléfono (se probó con imágenes en el emulador).
 - `GenerateInsights` no se implementa en el backend: lo destacado del mes se calcula en la app.
+- Revocar las demás sesiones al cambiar la contraseña, y una forma de reactivar un medio de pago archivado.
 - Notificaciones por correo para las invitaciones (hoy solo existen dentro de la app).
 - Proteger la confirmación frente a dos confirmaciones simultáneas de la misma sugerencia.
 - Automatizar en CI las suites de integración y E2E y la verificación de las migraciones.

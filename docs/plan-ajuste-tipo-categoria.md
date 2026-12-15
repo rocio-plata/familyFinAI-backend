@@ -1,5 +1,9 @@
 # Plan de reajuste — El tipo (Gasto/Ingreso) pertenece a la Categoría
 
+> **Documento histórico.** Registra un plan, una revisión o un diseño ya ejecutados y puede
+> contener estados o códigos de error que cambiaron después. El estado vigente está en `README.md`,
+> `docs/api-contract.md`, `docs/uses-cases/` y `docs/pendientes.md`.
+
 > Estado: plan ejecutado. El modelo, casos de uso, rutas, persistencia y tests ya reflejan que
 > `Category.type` es la fuente de verdad para el tipo del movimiento.
 

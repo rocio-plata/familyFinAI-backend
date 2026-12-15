@@ -5,7 +5,8 @@ AI Assistance (application) ── usa ──▶ NaturalLanguageParserPort (inte
         │                                        │
         │                              implementado por
         │                                        ▼
-        │                         FakeNaturalLanguageParser (infrastructure)
+        │       LlmNaturalLanguageParser (Groq o Gemini, AI_PROVIDER)
+        │       o FakeNaturalLanguageParser por defecto (infrastructure)
         │                                        │
         │                          traduce respuesta cruda → ExpenseSuggestion
         │                                        │

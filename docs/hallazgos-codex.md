@@ -1,5 +1,9 @@
 # Hallazgos de Codex
 
+> **Documento histórico.** Registra un plan, una revisión o un diseño ya ejecutados y puede
+> contener estados o códigos de error que cambiaron después. El estado vigente está en `README.md`,
+> `docs/api-contract.md`, `docs/uses-cases/` y `docs/pendientes.md`.
+
 Este documento registra la inspección del repositorio realizada sin modificar el código existente.
 
 ## 1. Reglas de arquitectura identificadas

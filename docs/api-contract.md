@@ -3,7 +3,7 @@
 > **Estado del documento**
 > - Las secciones 1 a 5 provienen de la lectura del código del backend por otro agente de IA y **sustituyen a mi versión v1**, que se basaba en Postman y en el plan de endpoints y daba por pendientes rutas que ya existen (Budgeting, Reporting y AI Assistance están expuestos).
 > - Las secciones 6 a 9 son nuevas: **brechas entre este contrato y lo que necesita la app móvil**, **discrepancias** (incluida la colección Postman), un **mapa pantalla → endpoints** y los **códigos de error que faltan**.
-> - La serialización `Money`, la validación de importes enteros, los errores 401/403 tipados, el bloqueo de cambio de moneda por actividad financiera y la validación de moneda en items y presupuestos están implementados. La validación de moneda al confirmar sugerencias, las migraciones pendientes de Reporting y algunas mejoras de IA siguen abiertas.
+> - La serialización `Money`, la validación de importes enteros, los errores 401/403 tipados, el bloqueo de cambio de moneda por actividad financiera y la validación de moneda en items y presupuestos están implementados. Lo que sigue abierto está en `docs/pendientes.md` del backend.
 
 Este documento constituye el contrato de interfaz oficial entre el backend de **FamilyFin AI** y el cliente móvil Kotlin (Android). Define las convenciones globales, mecanismos de autenticación y autorización, estructuras de datos, códigos de error y la especificación detallada de cada endpoint disponible.
 
@@ -58,8 +58,7 @@ Todas las respuestas de error (`4xx` y `5xx`) retornan una carga útil JSON con 
   Authorization: Bearer <accessToken>
   ```
 - **Refresh Token**: Token opaco (UUID) almacenado en servidor.
-  - > **Estado**: `register` y `login` ya emiten el refresh token y `TokenService.refresh` implementa la rotación, pero **las rutas `POST /auth/refresh` y `POST /auth/logout` aún no están expuestas por HTTP** (pendiente). Hasta entonces la app debe volver al login cuando expire el access token.
-  - Se utilizará llamando a `POST /auth/refresh`.
+  - `register` y `login` emiten el refresh token; se renueva con `POST /auth/refresh` y `POST /auth/logout` revoca todos los del usuario.
   - **Rotación estricta**: cada refresco invalida el token actual y emite un nuevo par de tokens (`accessToken` y `refreshToken`).
   - **Detección de reuso / posible robo**: si se presenta un refresh token ya revocado o usado previamente, se invalidan de inmediato todas las sesiones del usuario y responde `401 Unauthorized` con código `AUTH.POSSIBLE_TOKEN_THEFT`.
 
@@ -162,7 +161,7 @@ Inicia sesión con credenciales de correo y contraseña.
 
 ---
 
-#### `POST /auth/refresh` _(pendiente: no implementado en HTTP)_
+#### `POST /auth/refresh`
 Renueva el par de tokens de autenticación mediante el refresh token.
 - **Autenticación**: Pública (el refresh token es la credencial).
 - **Request Body**:
@@ -182,7 +181,7 @@ Renueva el par de tokens de autenticación mediante el refresh token.
 
 ---
 
-#### `POST /auth/logout` _(pendiente: no implementado en HTTP)_
+#### `POST /auth/logout`
 Revoca todos los refresh tokens activos del usuario autenticado, cerrando todas sus sesiones abiertas.
 - **Autenticación**: Bearer Token.
 - **Respuesta `204 No Content`**
@@ -201,6 +200,8 @@ Obtiene el perfil del usuario autenticado.
     "createdAt": "2026-03-01T10:00:00.000Z"
   }
   ```
+- **Errores posibles**: `404` `IDENTITY.USER_NOT_FOUND` (usuario borrado con un token aún válido; leído en el código del
+  backend, BG-04 de la 011).
 
 ---
 
@@ -219,6 +220,8 @@ Actualiza el nombre visible del usuario.
   ```
 - **Errores posibles**:
   - `400`: `IDENTITY.INVALID_DISPLAY_NAME`.
+  - `404`: `IDENTITY.USER_NOT_FOUND` (BG-04 de la 011).
+- **Notas**: el nombre se guarda sin espacios al principio ni al final (verificado en ejecución, 2026-12-01).
 
 ---
 
@@ -234,6 +237,12 @@ Cambia la contraseña del usuario previa verificación de la contraseña actual.
 - **Errores posibles**:
   - `401`: `IDENTITY.INVALID_CREDENTIALS` (la contraseña actual no coincide).
   - `400`: `IDENTITY.WEAK_PASSWORD` (la nueva contraseña no cumple el mínimo de longitud).
+  - `404`: `IDENTITY.USER_NOT_FOUND` (BG-04 de la 011).
+- **Notas** (verificado en ejecución, 2026-12-01; BG-01 y BG-03 de la 011):
+  - Cambiar la contraseña **no revoca ninguna sesión**: los demás dispositivos siguen dentro y renovando con la contraseña
+    anterior. Para cerrarlas está `POST /auth/logout`, que cierra todas.
+  - El `401` de contraseña actual incorrecta tiene el mismo estado HTTP que un token de acceso caducado: el cliente no debe
+    renovar la sesión ante este `401`, sino leer el `code`.
 
 ---
 
@@ -759,7 +768,7 @@ Crea una nueva categoría de gastos o ingresos.
 ---
 
 #### `GET /families/:familyId/categories`
-Obtiene las categorías de la familia junto con sus tags anidados, ordenadas por `displayOrder` ascendente.
+Obtiene las categorías de la familia junto con sus tags anidados.
 - **Autenticación**: Bearer Token + Miembro.
 - **Query Params**:
   - `type` (opcional): `"EXPENSE"` \| `"INCOME"`
@@ -793,27 +802,9 @@ Obtiene las categorías de la familia junto con sus tags anidados, ordenadas por
     }
   ]
   ```
-  `deprecatedAt` es la fecha ISO-8601 en que se archivó la categoría (`null` si está activa; se limpia al reactivarla). `displayOrder` es la posición dentro de su tipo (`EXPENSE` / `INCOME`).
-
----
-
-#### `PUT /families/:familyId/categories/order`
-Reordena las categorías de un tipo. Las categorías recibidas quedan en las primeras posiciones, en el orden enviado; las demás del mismo tipo conservan su orden relativo a continuación.
-- **Autenticación**: Bearer Token + Rol `OWNER`.
-- **Request Body**:
-  ```json
-  {
-    "orderedCategoryIds": [
-      "c2c3c4c5-0000-4111-8222-abcdefabcdef",
-      "c1c2c3c4-0000-4111-8222-abcdefabcdef"
-    ]
-  }
-  ```
-- **Respuesta `204 No Content`**
-- **Errores posibles**:
-  - `400`: `FINANCIAL_TRACKING.INVALID_CATEGORY_ORDER` (lista vacía, ids repetidos o categorías de distinto tipo).
-  - `403`: `FAMILY.INSUFFICIENT_ROLE`.
-  - `404`: `FINANCIAL_TRACKING.CATEGORY_NOT_FOUND` (alguna categoría no existe en la familia).
+- **Orden y archivado**: las categorías llegan ordenadas por `displayOrder` (posición dentro de su tipo; las anteriores a la
+  migración están empatadas en `0`). `deprecatedAt` (ISO-8601) es la fecha de archivado y es `null` si la categoría está activa
+  o si se archivó antes de la migración; se limpia al reactivar.
 
 ---
 
@@ -852,12 +843,21 @@ Marca una categoría como deprecada. Deja de aparecer en nuevas opciones de regi
 ---
 
 #### `POST /families/:familyId/categories/:categoryId/reactivate`
-Reactiva una categoría archivada (inversa de `deprecate`). Limpia `deprecatedAt`.
+Reactiva una categoría deprecada. Conserva la posición (`displayOrder`) que tenía; la app la lleva al final de las activas con
+una segunda llamada a `PUT …/categories/order`. Reactivar una categoría ya activa responde `204` (idempotente).
 - **Autenticación**: Bearer Token + Rol `OWNER`.
 - **Respuesta `204 No Content`**
-- **Errores posibles**:
-  - `403`: `FAMILY.INSUFFICIENT_ROLE`.
-  - `404`: `FINANCIAL_TRACKING.CATEGORY_NOT_FOUND`.
+- **Errores posibles**: `403` `FAMILY.INSUFFICIENT_ROLE`; `404` `FINANCIAL_TRACKING.CATEGORY_NOT_FOUND`.
+
+---
+
+#### `PUT /families/:familyId/categories/order`
+Ordena las categorías de un tipo. Los ids enviados quedan primero, en ese orden; las categorías del mismo tipo no enviadas
+quedan después en su orden previo y las del otro tipo no cambian. El backend deduce el tipo de los ids (no lee un campo `type`).
+- **Autenticación**: Bearer Token + Rol `OWNER`.
+- **Request Body**: `{ "orderedCategoryIds": ["…", "…"] }` (no vacía, sin repetidos y del mismo tipo).
+- **Respuesta `204 No Content`**
+- **Errores posibles**: `400` `FINANCIAL_TRACKING.INVALID_CATEGORY_ORDER` (vacía, con repetidos o con categorías de distinto tipo) o `FINANCIAL_TRACKING.INVALID_CATEGORY_ID` (un id que no es UUID); `403` `FAMILY.INSUFFICIENT_ROLE`; `404` `FINANCIAL_TRACKING.CATEGORY_NOT_FOUND`.
 
 ---
 
@@ -924,12 +924,10 @@ Depreca un tag de la categoría.
 ---
 
 #### `POST /families/:familyId/categories/:categoryId/tags/:tagId/reactivate`
-Reactiva un tag archivado (inversa de `deprecate`).
+Reactiva un tag deprecado; conserva su posición y la app lo lleva al final con `PUT …/tags/order`.
 - **Autenticación**: Bearer Token + Rol `OWNER`.
 - **Respuesta `204 No Content`**
-- **Errores posibles**:
-  - `403`: `FAMILY.INSUFFICIENT_ROLE`.
-  - `404`: `FINANCIAL_TRACKING.CATEGORY_NOT_FOUND` / `FINANCIAL_TRACKING.TAG_NOT_FOUND`.
+- **Errores posibles**: `403` `FAMILY.INSUFFICIENT_ROLE`; `404` `FINANCIAL_TRACKING.CATEGORY_NOT_FOUND` o `FINANCIAL_TRACKING.TAG_NOT_FOUND`.
 
 ---
 
@@ -1651,7 +1649,7 @@ documentadas en la sección 3. La confirmación de sugerencias de IA reutiliza l
 
 | ID | Brecha | Propuesta |
 | :--: | --- | --- |
-| S3 | La sugerencia y `confirm` no incluyen `paymentMethodId` ni `note` | Añadirlos; si falta `paymentMethodId` se usa el predeterminado del usuario (y falla con `NO_DEFAULT_PAYMENT_METHOD_SET` si no existe) |
+| S3 | ~~La sugerencia y `confirm` no incluyen `paymentMethodId` ni `note`~~ | **Resuelta en el backend** (`c1e5611`, PR 172): `confirm` acepta `paymentMethodId` y `note` (ver §3.7) |
 | S4 | No se sabe **de dónde salió la categoría** (historial de comercios o modelo) | Campo `classificationOrigin`: `HISTORY` \| `AI` \| `NONE` |
 | S10 | ~~No existen `POST /assistant/ask` ni `GET /insights`~~ | **Resuelto** (2026-12-12): `POST /families/:familyId/assistant/questions`. Los *insights* del mes se calculan en la app con plantillas (decisión D-02): `GET /insights` no se implementa |
 

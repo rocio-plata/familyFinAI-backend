@@ -17,8 +17,8 @@ Este documento reúne la situación real del repositorio y clasifica cada punto 
 - [x] Orden de persistencia/publicación en `CreateFinancialItemUseCase` corregido.
 - [x] Migración inicial aplicada desde una base vacía vía `npm run db:reset`.
 - [x] Casos de uso y rutas HTTP de medios de pago compuestos en `financial-tracking.module.ts` y expuestos en `financial-tracking.routes.ts` (ver detalle en sección `Financial Tracking`).
-- [x] Suite de tests de integración contra PostgreSQL real: 19 tests cubriendo los repositorios Drizzle del proyecto, incluidos los de AI Assistance, en `tests/integration/` (`npm run test:integration`, se salta sin `DATABASE_URL`).
-- [x] Suite de tests end-to-end: 6 flujos HTTP completos contra Postgres real en `tests/e2e/` (`npm run test:e2e`, helper compartido `build-e2e-app.ts`): ciclo de vida de un movimiento (con read model de Reporting), presupuesto reaccionando vía `EventBus`, invitación y aceptación de miembro, ciclo de vida de medios de pago, dashboard/trend/comparison y reporte por medio de pago.
+- [x] Suite de tests de integración contra PostgreSQL real cubriendo los repositorios Drizzle del proyecto, incluidos los de AI Assistance, en `tests/integration/` (`npm run test:integration`, se salta sin `DATABASE_URL`).
+- [x] Suite de tests end-to-end: flujos HTTP completos contra Postgres real en `tests/e2e/` (`npm run test:e2e`, helper compartido `build-e2e-app.ts`), entre ellos el ciclo de vida de un movimiento (con read model de Reporting), presupuestos, invitación y aceptación de miembro, notificaciones, medios de pago, reportes, sugerencias de IA y el Asistente.
 - [x] `resolveHttpStatus` no mapeaba `PAYMENT_METHOD_IS_SOMEONES_DEFAULT` a un status de conflicto (caía al 400 por defecto). Corregido agregando la regla de sufijo `IS_SOMEONES_DEFAULT` → 409, detectado por `tests/e2e/payment-method-lifecycle.test.ts`.
 - [x] `OnFamilyCreatedHandler`, `OnInvitationAcceptedHandler` y `OnMemberRemovedHandler` de medios de pago suscritos al `EventBus` (ver detalle en sección `Financial Tracking` → `Medios de pago`). Los tests e2e ya no crean el medio de pago manualmente; dependen del que se crea automáticamente al registrar la familia.
 
@@ -46,29 +46,32 @@ Este documento reúne la situación real del repositorio y clasifica cada punto 
   - E2E `ai-text-suggestion-flow.test.ts`: texto → confirmar con medio de pago y observación → reintento.
 - [x] Leer el medio de pago predeterminado del usuario: `GET /families/:familyId/me/default-payment-method` (`GetDefaultPaymentMethodQuery`; BG-01 de la spec 006-payment-methods de la app), cubierto en el E2E de medios de pago.
 
-#### Pendiente
-
 - [x] `AskFinancialQuestion`: `POST /families/:familyId/assistant/questions` (BG-01 a BG-09 de la spec 018 de la app). Set fijo de intents calculados sobre los movimientos, cifras citadas por marcadores, cuota compartida, `AI_ASSISTANT_PROVIDER`. Tests unitarios, de ruta y E2E (`assistant-question-flow.test.ts`).
 - [x] `AskFinancialQuestion`: el modelo a veces citaba la cifra de otra categoría o escribía el año con palabras (visto con `gemini-3.5-flash-lite` el 2026-12-14). Los desgloses traen el total, cada porcentaje dice qué mide, `renderAnswer` rechaza un marcador junto al nombre de otra cifra y los números en palabras, y la redacción rechazada se pide una vez más. El modelo recibe además el nombre de cada cifra y el orden de la lista (con `openai/gpt-oss-120b` de Groq respondía que no podía saber cuál categoría era la mayor). Con los mismos datos, todas las respuestas de `gemini-3.5-flash-lite` y de `openai/gpt-oss-120b` que llegaron fueron correctas; `gemini-3.8-flash` también, pero tardó más de lo que espera el backend.
-- [ ] `AskFinancialQuestion`: probar con el proveedor real (≥ 10 preguntas en español chileno, cifras comparadas con la app, una con instrucciones inyectadas) y fijar `AI_ASSISTANT_PROVIDER` / modelo en producción.
-- [ ] `GenerateInsights`: decidir entre plantillas determinísticas e IA real para el MVP.
-- [ ] Medir la calidad del parser con Groq y con Gemini sobre textos reales, elegir el proveedor y fijar el modelo (`GROQ_MODEL` / `GEMINI_MODEL`). Fijar `AI_PROVIDER` en producción (sigue `fake` por defecto; BG-01 de la spec 015 de la app).
-- [ ] Proteger `confirm` frente a dos confirmaciones **simultáneas** de la misma sugerencia (hoy la idempotencia cubre reintentos secuenciales; requeriría bloquear la fila o una restricción única sobre `confirmed_item_id`).
+- [x] `AskFinancialQuestion` probado con el proveedor real desde la app (Gemini, spec 018 de la app: preguntas encadenadas, por miembro, de presupuestos y fuera de alcance, cifras comparadas con el dashboard y Presupuestos) y configurado en producción.
+- [x] `GenerateInsights`: no se implementa en el backend; la app calcula lo destacado del mes sin IA (spec 018 de la app, D-02).
+- [x] Proveedores reales probados y configurados en producción para texto, recibos y Asistente (`AI_PROVIDER`, `AI_RECEIPT_PROVIDER`, `AI_ASSISTANT_PROVIDER`); en el código siguen siendo `fake` por defecto.
+- [x] La app informa de que el texto, la foto del recibo y las preguntas se envían a un servicio externo de IA (avisos de privacidad de las specs 015, 017 y 018 de la app).
 - [x] Probar Gemini contra la API real (2026-12-07, `gemini-3.5-flash-lite`, razonamiento `low`): monto, fecha relativa ("ayer"), categoría y tipo correctos en 5 textos con modismos chilenos ("15 lucas", "23 mil", "1.250.000"); un texto sin datos financieros da `UNPARSEABLE_TEXT`. Latencia típica de 0,7 a 1,4 s (un pico de 5,6 s).
 - [x] Proveedor real para `ScanReceipt` (BG-01 a BG-05 de la spec 017-ai-receipt-entry de la app): `LlmReceiptScanner` sobre Groq o Gemini, configurado con `AI_RECEIPT_PROVIDER` independiente del texto; moneda de la familia, categoría y etiqueta, confianza graduada y 503 documentado.
-- [ ] Probar la lectura de recibos con fotos reales en Groq y Gemini, y fijar `AI_RECEIPT_PROVIDER` en producción (sigue `fake` por defecto). El modelo de visión por defecto de Groq está en "preview".
-- [ ] Informar en la app que la foto del recibo se envía a un proveedor externo.
-- [ ] Informar en la app que el texto de una sugerencia se envía a un proveedor externo cuando `AI_PROVIDER` es `groq` o `gemini`.
-- [x] Rate limiting de uso de IA: `AiUsagePolicy` (30 sugerencias diarias por usuario, `AI_DAILY_LIMIT`/`AI_USAGE_TIMEZONE`), `GET /families/:familyId/ai-usage` y `AI_ASSISTANCE.USAGE_LIMIT_EXCEEDED` (429).
+- [x] Rate limiting de uso de IA: `AiUsagePolicy` (30 usos diarios por usuario, compartidos entre sugerencias y Asistente, `AI_DAILY_LIMIT`/`AI_USAGE_TIMEZONE`), `GET /families/:familyId/ai-usage` y `AI_ASSISTANCE.USAGE_LIMIT_EXCEEDED` (429).
+
+#### Pendiente
+
+- [ ] Probar la lectura de recibos con una boleta real fotografiada con un teléfono (se probó con una boleta sintética y desde la app en el emulador con Groq). El modelo de visión por defecto de Groq está en "preview".
+- [ ] Probar un intento de inyección de instrucciones contra el proveedor real del Asistente (hoy solo cubierto por tests con el doble).
+- [ ] Proteger `confirm` frente a dos confirmaciones **simultáneas** de la misma sugerencia (hoy la idempotencia cubre reintentos secuenciales; requeriría bloquear la fila o una restricción única sobre `confirmed_item_id`).
 
 ### Pendiente
 
 - [ ] Implementar notificaciones reales por email para invitaciones.
-- [ ] Revisar `plan-*.md`, `hallazgos-codex.md` y `revision-ai-assistance-main.md`: son históricos y pueden contener estados o códigos de error obsoletos. (`api-contract.md`, `openapi.yaml`, Postman y los casos de uso ya se sincronizaron con el código.)
+- [x] `plan-*.md`, `hallazgos-codex.md`, `revision-ai-assistance-main.md` e `identity-y-multi-familia.md` llevan un aviso de documento histórico; el estado vigente está en `api-contract.md`, `openapi.yaml`, los casos de uso y este documento.
 - [ ] Completar el campo de sugerencias de IA `classificationOrigin` (no existe en el dominio).
   `paymentMethodId` y `note` ya se aceptan en `confirm` y llegan a `CreateFinancialItemUseCase`;
   no forman parte de la sugerencia, así que `serializeSuggestion` no los devuelve.
-- [ ] Exponer `POST /auth/refresh` y `POST /auth/logout` (documentados, sin ruta HTTP; `TokenService.refresh` ya existe).
+- [x] `POST /auth/refresh` (rotación con detección de reuso) y `POST /auth/logout` (revoca todos los refresh tokens del usuario) expuestos en `platform/auth/auth.module.ts`; la app los usa.
+- [ ] Revocar las demás sesiones al cambiar la contraseña (BG-01 de la spec 011 de la app).
+- [ ] Reactivar un medio de pago archivado: `PaymentMethod.reactivate()` existe en el dominio, pero no hay caso de uso ni ruta (BG-02 de la spec 006 de la app).
 - [ ] Test dedicado de rechazo por moneda distinta a la familiar al confirmar una sugerencia (`C1-IA`; la validación ocurre en `CreateFinancialItemUseCase`).
 - [x] Exponer `ReactivateCategory` por HTTP (`POST /families/:familyId/categories/:categoryId/reactivate`) y `ReactivateTag`. Además: `deprecatedAt` y `displayOrder` en categorías, `PUT /families/:familyId/categories/order` y duplicado de nombre por tipo (brechas BG-01, 03, 04 y 07 de la spec 005-categories del frontend).
 - [ ] El E2E `notifications-flow.test.ts` falla de forma intermitente (≈1 de 8 corridas, también en `main`) con un `500` al crear la invitación cuando corre en paralelo con los demás E2E; investigar la carrera.

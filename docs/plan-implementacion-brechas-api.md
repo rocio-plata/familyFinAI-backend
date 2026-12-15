@@ -1,5 +1,9 @@
 # Plan de implementación: brechas del backend para la app móvil (v3)
 
+> **Documento histórico.** Registra un plan, una revisión o un diseño ya ejecutados y puede
+> contener estados o códigos de error que cambiaron después. El estado vigente está en `README.md`,
+> `docs/api-contract.md`, `docs/uses-cases/` y `docs/pendientes.md`.
+
 > **Estado: decisiones cerradas el 13-oct-2026.** Todas las decisiones de la sección 1 están confirmadas; el plan se puede implementar sin ambigüedades.
 
 Cierra las brechas de la sección 6 de `api-contract.md`. Método: **TDD** (test primero), el handler solo orquesta, la lógica vive en dominio y aplicación, y cada paso termina con el contrato y Postman actualizados.

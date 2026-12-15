@@ -17,7 +17,6 @@ el código actual. Gestiona usuarios, credenciales y perfil; los tokens los emit
 
 ## Pendientes
 
-- `POST /auth/refresh` y `POST /auth/logout` están documentados en `api-contract.md` y
-  `openapi.yaml`, pero **no están expuestos por HTTP**. `TokenService.refresh` ya implementa la
-  rotación y la detección de reuso (`AUTH.POSSIBLE_TOKEN_THEFT`); falta la ruta y el caso de uso de
-  logout (revocar todos los refresh tokens del usuario).
+- Cambiar la contraseña no revoca las demás sesiones (BG-01 de la spec 011 de la app).
+- `POST /auth/register` responde `409 IDENTITY.EMAIL_ALREADY_REGISTERED`, lo que permite saber si un
+  correo tiene cuenta (BG-01 de la spec 003 de la app).

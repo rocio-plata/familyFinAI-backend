@@ -1,5 +1,9 @@
 # Plan de implementación — AI Assistance
 
+> **Documento histórico.** Registra un plan, una revisión o un diseño ya ejecutados y puede
+> contener estados o códigos de error que cambiaron después. El estado vigente está en `README.md`,
+> `docs/api-contract.md`, `docs/uses-cases/` y `docs/pendientes.md`.
+
 Orden lógico para implementar el contexto `AI Assistance`, ya documentado en `casos-de-uso-ai-assistance.md` (7 casos de uso). Sigue el mismo criterio que los planes anteriores: dominio primero, piezas transversales del contexto, luego casos de uso en el orden que menos dependencias tiene, dejando lo menos definido (`AskFinancialQuestion`, `GenerateInsights`) para el final.
 
 **Decisión de arranque**: se empieza con un **adaptador fake determinístico** para `NaturalLanguageParserPort` y `ReceiptScannerPort`, no con un proveedor de IA real todavía. El punto de diseñar primero el puerto y recién después la implementación es exactamente que esto no sea trabajo descartable: cuando elijas proveedor (OpenAI, Anthropic, u otro), se agrega una clase nueva que implementa el mismo puerto — nada del resto del sistema cambia.

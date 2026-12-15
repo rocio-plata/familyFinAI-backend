@@ -55,13 +55,14 @@ casos de uso y rutas HTTP. Publica eventos de dominio para que otros contextos p
 `Budgeting` gestiona presupuestos por categoría y mes (comandos, query, limpieza al eliminar
 categorías, persistencia InMemory y Drizzle, rutas HTTP y e2e); ver sus pendientes en
 `uses-cases/casos-de-uso-budgeting.md`. `Reporting` tiene implementados los read models
-`CategoryPeriodAggregate` y `PaymentMethodPeriodAggregate`, seis queries, ocho event handlers,
+`CategoryPeriodAggregate` y `PaymentMethodPeriodAggregate`, seis queries, diez event handlers,
 persistencia InMemory y Drizzle, composición, suscripciones al `EventBus`, seis rutas HTTP y
 tests HTTP/e2e.
-`AI Assistance` está implementado hasta la Fase 4: dominio, adaptadores fake determinísticos,
-los cuatro casos de uso núcleo, rutas HTTP, persistencia Drizzle/in-memory, migración y composición
-en `src/platform/app.ts` y `src/platform/server.ts`. Las Fases 5 y 6 siguen pendientes: definir
-`AskFinancialQuestion`/`GenerateInsights` y añadir rate limiting de uso de IA.
+`AI Assistance` tiene dominio, sugerencias de texto y de recibos con proveedores Groq o Gemini (y
+dobles fake deterministas por defecto), confirmación idempotente, descarte, el Asistente
+(`AskFinancialQuestion`), cuota diaria de uso de IA, rutas HTTP, persistencia Drizzle/in-memory y
+composición en `src/platform/app.ts` y `src/platform/server.ts`. `GenerateInsights` no se implementa:
+la app calcula lo destacado del mes.
 
 ## Infraestructura y composición
 
@@ -97,4 +98,4 @@ de proveedores externos.
 | Auth y refresh tokens | Implementado con memoria y PostgreSQL |
 | Budgeting | Completamente implementado con memoria y PostgreSQL; presupuestos por mes |
 | Reporting | Queries, handlers, persistencia, composición y endpoints de los read models por categoría y medio de pago implementados |
-| AI Assistance | Fases 0-4 implementadas; Fases 5-6 pendientes |
+| AI Assistance | Implementado con memoria y PostgreSQL: sugerencias, Asistente y cuota; `GenerateInsights` descartado |
