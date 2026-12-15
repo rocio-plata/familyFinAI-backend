@@ -296,10 +296,15 @@ El desarrollo de casos de uso sigue **TDD** (Red → Green → Refactor), con `n
 
 **Pendiente** (detalle en [`docs/pendientes.md`](docs/pendientes.md)):
 
-- Probar la lectura de recibos con la foto de una boleta real hecha con un teléfono (se probó con imágenes en el emulador).
 - `GenerateInsights` no se implementa en el backend: lo destacado del mes se calcula en la app.
 - Revocar las demás sesiones al cambiar la contraseña, y una forma de reactivar un medio de pago archivado.
+- Que el Asistente no rechace una respuesta que nombra una categoría o un movimiento con números en el nombre.
 - Notificaciones por correo para las invitaciones (hoy solo existen dentro de la app).
 - Proteger la confirmación frente a dos confirmaciones simultáneas de la misma sugerencia.
 - Automatizar en CI las suites de integración y E2E y la verificación de las migraciones.
 - Revisar si `Budgeting` y `Financial Tracking` necesitan permisos más granulares por rol.
+
+## Licencia y autoría
+
+Proyecto académico (fin de máster) desarrollado por **Rocío Plata**.
+Licencia: todos los derechos reservados. El código se publica para su evaluación académica; no se concede permiso para copiarlo, modificarlo ni distribuirlo.
