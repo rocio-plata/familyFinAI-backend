@@ -20,6 +20,7 @@ import { DeprecateCategoryUseCase } from "./application/commands/deprecate-categ
 import { DeprecatePaymentMethodUseCase } from "./application/commands/deprecate-payment-method.usecase.js";
 import { DeprecateTagUseCase } from "./application/commands/deprecate-tag.usecase.js";
 import { ReactivateCategoryUseCase } from "./application/commands/reactivate-category.usecase.js";
+import { ReactivatePaymentMethodUseCase } from "./application/commands/reactivate-payment-method.usecase.js";
 import { ReactivateTagUseCase } from "./application/commands/reactivate-tag.usecase.js";
 import { ReclassifyFinancialItemUseCase } from "./application/commands/reclassify-financial-item.usecase.js";
 import { RenamePaymentMethodUseCase } from "./application/commands/rename-payment-method.usecase.js";
@@ -64,6 +65,7 @@ interface FinancialTrackingModule {
     createPaymentMethod: CreatePaymentMethodUseCase;
     deletePaymentMethod: DeletePaymentMethodUseCase;
     deprecatePaymentMethod: DeprecatePaymentMethodUseCase;
+    reactivatePaymentMethod: ReactivatePaymentMethodUseCase;
     deleteCategory: DeleteCategoryUseCase;
     deleteFinancialItem: DeleteFinancialItemUseCase;
     deleteTag: DeleteTagUseCase;
@@ -121,6 +123,10 @@ function buildFinancialTrackingModule(
     deprecatePaymentMethod: new DeprecatePaymentMethodUseCase(
       deps.paymentMethodRepository,
       deps.preferenceRepository,
+      getFamilyMembershipQuery,
+    ),
+    reactivatePaymentMethod: new ReactivatePaymentMethodUseCase(
+      deps.paymentMethodRepository,
       getFamilyMembershipQuery,
     ),
     deleteCategory: new DeleteCategoryUseCase(
@@ -234,6 +240,7 @@ function buildFinancialTrackingModule(
         createPaymentMethodUseCase: useCases.createPaymentMethod,
         deletePaymentMethodUseCase: useCases.deletePaymentMethod,
         deprecatePaymentMethodUseCase: useCases.deprecatePaymentMethod,
+        reactivatePaymentMethodUseCase: useCases.reactivatePaymentMethod,
         createCategoryUseCase: useCases.createCategory,
         createFinancialItemUseCase: useCases.createFinancialItem,
         deleteCategoryUseCase: useCases.deleteCategory,
