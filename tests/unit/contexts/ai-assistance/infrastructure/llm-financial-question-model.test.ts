@@ -149,4 +149,18 @@ describe("LlmFinancialQuestionModel", () => {
     assert.match(system, /de mayor a menor monto: la primera es la mayor/);
     assert.match(system, /del más usado al menos usado/);
   });
+
+  test("la redacción trata los nombres como datos, sin deducir de ellos montos ni orden", async () => {
+    const llm = new ScriptedLlmClient().replyWithJson({ answer: "Fueron {{f1}}." });
+    await new LlmFinancialQuestionModel(llm).compose({
+      question: "¿En qué categoría gastamos más?",
+      today: request.today,
+      history: [],
+      facts: [],
+    });
+
+    const system = llm.requests[0]?.system ?? "";
+    assert.match(system, /los nombres \(de categorías, etiquetas, medios de pago y miembros\)/);
+    assert.match(system, /un nombre no dice nada de su monto ni de su posición/);
+  });
 });
