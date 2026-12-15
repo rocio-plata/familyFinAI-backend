@@ -24,7 +24,7 @@ const hasDatabase = Boolean(process.env.DATABASE_URL);
 const skip = hasDatabase ? false : "requiere DATABASE_URL";
 
 describe("Flujo E2E: ciclo de vida de medios de pago", () => {
-  test("renombrar, fijar como default, bloquear borrado (default / con items) y borrar uno libre", {
+  test("renombrar, fijar como default, bloquear borrado (default / con items), archivar, reactivar y borrar uno libre", {
     skip,
   }, async () => {
     const app = buildE2eApp();
@@ -147,6 +147,21 @@ describe("Flujo E2E: ciclo de vida de medios de pago", () => {
       const list = listResponse.json() as { id: string; status: string }[];
       const withItemsEntry = list.find((entry) => entry.id === withItemsPmId);
       assert.equal(withItemsEntry?.status, "DEPRECATED");
+
+      const reactivateResponse = await app.inject({
+        method: "POST",
+        url: `/families/${defaultFamilyId}/payment-methods/${withItemsPmId}/reactivate`,
+        headers: authHeader,
+      });
+      assert.equal(reactivateResponse.statusCode, 204);
+
+      const activeListResponse = await app.inject({
+        method: "GET",
+        url: `/families/${defaultFamilyId}/payment-methods`,
+        headers: authHeader,
+      });
+      const activeList = activeListResponse.json() as { id: string; status: string }[];
+      assert.equal(activeList.find((entry) => entry.id === withItemsPmId)?.status, "ACTIVE");
 
       const deleteFreeResponse = await app.inject({
         method: "DELETE",

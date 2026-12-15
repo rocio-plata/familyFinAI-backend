@@ -23,7 +23,7 @@ const FALLBACK_MESSAGE =
 function renderAnswer(text: string, entries: AssistantFactEntry[]): string {
   const cleaned = plainText(text);
   if (cleaned.length === 0) throw new AIProviderUnavailableError("respuesta vacía del modelo");
-  if (hasUnsourcedFigure(cleaned.replace(PLACEHOLDER, ""))) {
+  if (hasUnsourcedFigure(withoutNames(cleaned.replace(PLACEHOLDER, ""), entries))) {
     throw new AIProviderUnavailableError("el modelo escribió una cifra que no es un marcador");
   }
   checkSubjects(cleaned, entries);
@@ -99,6 +99,18 @@ function checkSubjects(text: string, entries: AssistantFactEntry[]): void {
       }
     }
   }
+}
+
+/**
+ * Quita del texto los nombres y títulos de la lista, que pueden llevar números («Ruta 5000»):
+ * esos números son parte del nombre, no cifras del modelo. Devuelve el texto normalizado.
+ */
+function withoutNames(text: string, entries: AssistantFactEntry[]): string {
+  const names = [...new Set(entries.flatMap((entry) => [entry.subject, entry.itemTitle]))]
+    .flatMap((name) => (name ? [normalize(name)] : []))
+    .filter((name) => name.length > 0)
+    .sort((a, b) => b.length - a.length);
+  return names.reduce((rest, name) => rest.split(name).join(" "), normalize(text));
 }
 
 function normalize(text: string): string {

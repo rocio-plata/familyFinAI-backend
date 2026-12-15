@@ -287,7 +287,7 @@ El desarrollo de casos de uso sigue **TDD** (Red → Green → Refactor), con `n
 
 - **Identity** — registro, login, perfil y cambio de contraseña, con JWT de acceso y refresh tokens rotatorios.
 - **Family & Access** — familias, miembros, invitaciones, roles, moneda, orden de familias y notificaciones dentro de la app, con rutas HTTP, repositorios in-memory y adaptadores Drizzle sobre PostgreSQL.
-- **Financial Tracking** (core domain) — movimientos, categorías (con reactivar, reordenar, ícono y color), tags y medios de pago, con rutas HTTP, tests HTTP dedicados y cobertura de integración y E2E. Sus handlers de ciclo de vida de medios de pago están suscritos al `EventBus`.
+- **Financial Tracking** (core domain) — movimientos, categorías (con reactivar, reordenar, ícono y color), tags y medios de pago (con reactivar), con rutas HTTP, tests HTTP dedicados y cobertura de integración y E2E. Sus handlers de ciclo de vida de medios de pago están suscritos al `EventBus`.
 - **Budgeting** — presupuestos por categoría y mes, copia del mes anterior y limpieza al eliminar categorías, con persistencia InMemory/Drizzle y cinco rutas HTTP.
 - **Reporting & Analytics** — read models por categoría y por medio de pago, seis queries, diez event handlers y seis rutas HTTP. La app no los usa: calcula el dashboard y los reportes con los movimientos.
 - **AI Assistance** — sugerencias de texto y de recibos, confirmación idempotente, descarte, sugerencias pendientes, Asistente de preguntas y cuota diaria por persona, con proveedores Groq y Gemini y dobles deterministas.
@@ -297,8 +297,7 @@ El desarrollo de casos de uso sigue **TDD** (Red → Green → Refactor), con `n
 **Pendiente** (detalle en [`docs/pendientes.md`](docs/pendientes.md)):
 
 - `GenerateInsights` no se implementa en el backend: lo destacado del mes se calcula en la app.
-- Revocar las demás sesiones al cambiar la contraseña, y una forma de reactivar un medio de pago archivado.
-- Que el Asistente no rechace una respuesta que nombra una categoría o un movimiento con números en el nombre.
+- Revocar las demás sesiones al cambiar la contraseña.
 - Notificaciones por correo para las invitaciones (hoy solo existen dentro de la app).
 - Proteger la confirmación frente a dos confirmaciones simultáneas de la misma sugerencia.
 - Automatizar en CI las suites de integración y E2E y la verificación de las migraciones.

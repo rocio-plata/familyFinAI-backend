@@ -18,6 +18,7 @@ import type { DeprecateCategoryUseCase } from "../../application/commands/deprec
 import type { DeprecatePaymentMethodUseCase } from "../../application/commands/deprecate-payment-method.usecase.js";
 import type { DeprecateTagUseCase } from "../../application/commands/deprecate-tag.usecase.js";
 import type { ReactivateCategoryUseCase } from "../../application/commands/reactivate-category.usecase.js";
+import type { ReactivatePaymentMethodUseCase } from "../../application/commands/reactivate-payment-method.usecase.js";
 import type { ReactivateTagUseCase } from "../../application/commands/reactivate-tag.usecase.js";
 import type { ReclassifyFinancialItemUseCase } from "../../application/commands/reclassify-financial-item.usecase.js";
 import type { RenamePaymentMethodUseCase } from "../../application/commands/rename-payment-method.usecase.js";
@@ -53,6 +54,7 @@ interface FinancialTrackingRoutesDependencies {
   createPaymentMethodUseCase: CreatePaymentMethodUseCase;
   deletePaymentMethodUseCase: DeletePaymentMethodUseCase;
   deprecatePaymentMethodUseCase: DeprecatePaymentMethodUseCase;
+  reactivatePaymentMethodUseCase: ReactivatePaymentMethodUseCase;
   createCategoryUseCase: CreateCategoryUseCase;
   createFinancialItemUseCase: CreateFinancialItemUseCase;
   deleteCategoryUseCase: DeleteCategoryUseCase;
@@ -194,6 +196,35 @@ function registerFinancialTrackingRoutes(
         paymentMethodId: string;
       };
       await deps.deprecatePaymentMethodUseCase.execute({
+        familyId: FamilyId.of(familyId),
+        requestedBy: request.userId,
+        paymentMethodId: PaymentMethodId.of(paymentMethodId),
+      });
+      return reply.code(204).send();
+    },
+  );
+
+  app.post(
+    "/families/:familyId/payment-methods/:paymentMethodId/reactivate",
+    {
+      preHandler: [deps.authenticate, deps.requireFamilyMembership()],
+      schema: {
+        params: {
+          type: "object",
+          required: ["familyId", "paymentMethodId"],
+          properties: {
+            familyId: { type: "string", minLength: 1 },
+            paymentMethodId: { type: "string", minLength: 1 },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      const { familyId, paymentMethodId } = request.params as {
+        familyId: string;
+        paymentMethodId: string;
+      };
+      await deps.reactivatePaymentMethodUseCase.execute({
         familyId: FamilyId.of(familyId),
         requestedBy: request.userId,
         paymentMethodId: PaymentMethodId.of(paymentMethodId),

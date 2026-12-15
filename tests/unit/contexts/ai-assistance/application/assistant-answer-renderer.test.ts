@@ -97,4 +97,31 @@ describe("renderAnswer", () => {
       "Hola familia, en Comestibles van $130.973.",
     );
   });
+
+  test("acepta los números que forman parte del nombre de una cifra", () => {
+    const named = [fact("Ahorro 10%", 5000, 10_000), fact("Ruta 5000", 7000, 9000)];
+
+    assert.equal(
+      renderAnswer("En Ahorro 10% van {{f1}} y en ruta 5000 van {{f2}}.", named),
+      "En Ahorro 10% van $5.000 y en ruta 5000 van $7.000.",
+    );
+  });
+
+  test("acepta los números del título de un movimiento", () => {
+    const top = { ...fact(null, 12_000), itemTitle: "Compra de $12.000 en feria" };
+
+    assert.equal(
+      renderAnswer("El mayor fue «Compra de $12.000 en feria», con {{f1}}.", [top]),
+      "El mayor fue «Compra de $12.000 en feria», con $12.000.",
+    );
+  });
+
+  test("sigue rechazando una cifra propia junto a un nombre con números", () => {
+    const named = [fact("Ruta 5000", 7000, 9000)];
+
+    assert.throws(
+      () => renderAnswer("En Ruta 5000 van {{f1}}, unos $8.000.", named),
+      AIProviderUnavailableError,
+    );
+  });
 });
