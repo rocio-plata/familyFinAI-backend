@@ -1,5 +1,9 @@
 # Plan de implementación de endpoints HTTP
 
+> **Documento histórico.** Registra un plan, una revisión o un diseño ya ejecutados y puede
+> contener estados o códigos de error que cambiaron después. El estado vigente está en `README.md`,
+> `docs/api-contract.md`, `docs/uses-cases/` y `docs/pendientes.md`.
+
 Orden lógico para exponer, vía Fastify, los casos de uso ya diseñados (y en su mayoría implementados/testeados a nivel de dominio) en los 6 bounded contexts (incluyendo `Identity`, agregado después de la primera versión de este plan). El criterio de orden es el mismo que ya usamos para diseñar la comunicación entre contextos: **las dependencias upstream se exponen primero**, porque los contextos downstream las necesitan para funcionar (autenticación, autorización, datos base).
 
 ---

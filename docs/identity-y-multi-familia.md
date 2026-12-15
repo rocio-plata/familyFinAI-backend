@@ -1,5 +1,9 @@
 # Identity — Gestión de usuarios y multi-familia
 
+> **Documento histórico.** Registra un plan, una revisión o un diseño ya ejecutados y puede
+> contener estados o códigos de error que cambiaron después. El estado vigente está en `README.md`,
+> `docs/api-contract.md`, `docs/uses-cases/` y `docs/pendientes.md`.
+
 Documento de diseño para el nuevo bounded context `Identity`, que resuelve el pendiente de "sistema de identidad real" identificado en varias sesiones anteriores (hasta ahora, `UserId` era un identificador sin ningún dato ni credencial detrás). Incluye también la extensión necesaria en `Family & Access` para soportar que un usuario pertenezca a varias familias, con una familia personal creada por defecto y un orden de visualización configurable.
 
 ## El requisito

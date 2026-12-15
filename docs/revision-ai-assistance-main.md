@@ -1,5 +1,9 @@
 # Revision de AI Assistance contra `main`
 
+> **Documento histórico.** Registra un plan, una revisión o un diseño ya ejecutados y puede
+> contener estados o códigos de error que cambiaron después. El estado vigente está en `README.md`,
+> `docs/api-contract.md`, `docs/uses-cases/` y `docs/pendientes.md`.
+
 ## Decision
 
 La implementacion de `AI Assistance` se construyó desde `main` siguiendo el plan actual.

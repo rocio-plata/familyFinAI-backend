@@ -1,5 +1,9 @@
 # Plan de implementación — Medios de Pago (v3: compartidos por familia, default por usuario)
 
+> **Documento histórico.** Registra un plan, una revisión o un diseño ya ejecutados y puede
+> contener estados o códigos de error que cambiaron después. El estado vigente está en `README.md`,
+> `docs/api-contract.md`, `docs/uses-cases/` y `docs/pendientes.md`.
+
 ## Resumen
 
 `PaymentMethod` **pertenece a la familia** — compartido entre todos sus miembros, sin duplicados (una sola "Efectivo" por familia, no una por cada usuario). Lo que sí es individual es **cuál está marcado como predeterminado**: cada usuario puede tener un default distinto dentro de la misma familia (y, como un usuario puede pertenecer a varias familias, un default distinto **por familia** también).
