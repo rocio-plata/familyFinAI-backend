@@ -9,7 +9,7 @@
 | Repositorio del backend (este) | https://github.com/rocio-plata/familyFinAI-backend |
 | Repositorio de la app Android | https://github.com/rocio-plata/FamilyFinAIApp |
 | Backend desplegado (Render + Neon) | https://familyfinai-backend.onrender.com · estado en [`/health`](https://familyfinai-backend.onrender.com/health) |
-| APK de la app | _Pendiente: enlace a la GitHub Release de la app_ |
+| APK de la app | [Release v1.0](https://github.com/rocio-plata/FamilyFinAIApp/releases/tag/v1.0) · descarga directa: [`FamilyFinAI-1.0.apk`](https://github.com/rocio-plata/FamilyFinAIApp/releases/download/v1.0/FamilyFinAI-1.0.apk) |
 | Presentación (slides) | _Pendiente: enlace público_ |
 | Vídeo de demostración | _Pendiente: enlace público_ |
 
