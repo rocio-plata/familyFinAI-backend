@@ -10,7 +10,7 @@
 | Repositorio de la app Android | https://github.com/rocio-plata/FamilyFinAIApp |
 | Backend desplegado (Render + Neon) | https://familyfinai-backend.onrender.com · estado en [`/health`](https://familyfinai-backend.onrender.com/health) |
 | APK de la app | [Release v1.0](https://github.com/rocio-plata/FamilyFinAIApp/releases/tag/v1.0) · descarga directa: [`FamilyFinAI-1.0.apk`](https://github.com/rocio-plata/FamilyFinAIApp/releases/download/v1.0/FamilyFinAI-1.0.apk) |
-| Presentación (slides) | _Pendiente: enlace público_ |
+| Presentación (slides) | En el repositorio de la app: [`docs/presentacion/`](https://github.com/rocio-plata/FamilyFinAIApp/tree/main/docs/presentacion) |
 | Vídeo de demostración | [Vídeo en Google Drive](https://drive.google.com/file/d/1MwUxkMbNwI8OwJFvALhu619_9dcRb2A6/view) · 14 min |
 
 El backend es una API REST sin interfaz propia: se usa desde la app Android.
