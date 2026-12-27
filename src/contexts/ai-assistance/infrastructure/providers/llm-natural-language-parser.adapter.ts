@@ -137,6 +137,7 @@ class LlmNaturalLanguageParser implements NaturalLanguageParserPort {
       suggestedDate: TransactionDate.of(date.value),
       suggestedTitle: title,
       transfer: resolveSuggestedTransfer(
+        text,
         answer.transferFamilies ?? [],
         otherFamilies,
         currency.toString(),

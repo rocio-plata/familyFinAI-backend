@@ -32,7 +32,7 @@ class FakeNaturalLanguageParser implements NaturalLanguageParserPort {
 
     const families = context.otherFamilies ?? [];
     const mentioned = families.map(({ name }) => name).filter((name) => mentions(text, name));
-    const transfer = resolveSuggestedTransfer(mentioned, families, currency.toString());
+    const transfer = resolveSuggestedTransfer(text, mentioned, families, currency.toString());
 
     return ExpenseSuggestion.create({
       familyId: context.familyId,
