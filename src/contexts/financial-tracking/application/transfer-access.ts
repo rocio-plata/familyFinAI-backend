@@ -4,10 +4,12 @@ import type {
   FamilySummary,
   GetFamilySummariesQuery,
 } from "../../family-access/application/queries/get-family-summaries.query.js";
+import { NotAFamilyMemberError } from "../../family-access/domain/errors/not-a-family-member.error.js";
 import type { FamilyId } from "../../family-access/domain/value-objects/family-id.js";
 import type { UserId } from "../../family-access/domain/value-objects/user-id.js";
 import type { FinancialItem } from "../domain/entities/financial-item.js";
 import type { Transfer } from "../domain/entities/transfer.js";
+import { CounterpartFamilyNotAccessibleError } from "../domain/errors/counterpart-family-not-accessible.error.js";
 import { TransferNotFoundError } from "../domain/errors/transfer-not-found.error.js";
 import { TransferNotManageableError } from "../domain/errors/transfer-not-manageable.error.js";
 import type { FinancialItemRepository } from "../domain/repositories/financial-item.repository.js";
@@ -49,6 +51,28 @@ function resolveTransferAccess(
     membersOf(transfer.sourceFamilyId, families).has(viewer) &&
     membersOf(transfer.destinationFamilyId, families).has(viewer);
   return { linked, viewerInBothFamilies, canManage: viewerInBothFamilies || !linked };
+}
+
+type BothFamiliesInput = {
+  familyId: FamilyId;
+  counterpartFamilyId: FamilyId;
+  requestedBy: UserId;
+};
+
+/** Las dos familias, solo si quien lo pide pertenece a ambas. */
+async function requireBothFamilies(
+  getFamilySummariesQuery: GetFamilySummariesQuery,
+  input: BothFamiliesInput,
+): Promise<{ ownFamily: FamilySummary; counterpartFamily: FamilySummary }> {
+  const families = await getFamilySummariesQuery.execute({
+    familyIds: [input.familyId, input.counterpartFamilyId],
+  });
+  const userId = input.requestedBy.toString();
+  const ownFamily = families.get(input.familyId.toString());
+  if (!ownFamily?.memberIds.has(userId)) throw new NotAFamilyMemberError();
+  const counterpartFamily = families.get(input.counterpartFamilyId.toString());
+  if (!counterpartFamily?.memberIds.has(userId)) throw new CounterpartFamilyNotAccessibleError();
+  return { ownFamily, counterpartFamily };
 }
 
 type ManageableTransferInput = {
@@ -120,6 +144,7 @@ export {
   isLinked,
   loadTransferParts,
   lockLinkedTransfer,
+  requireBothFamilies,
   requireManageableTransfer,
   resolveTransferAccess,
 };

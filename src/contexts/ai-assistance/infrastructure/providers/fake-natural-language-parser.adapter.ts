@@ -10,12 +10,14 @@ import type {
   FamilyContext,
   NaturalLanguageParserPort,
 } from "../../domain/ports/natural-language-parser.port.js";
+import { resolveSuggestedTransfer } from "../../domain/services/suggested-transfer-resolver.js";
 import { ConfidenceScore } from "../../domain/value-objects/confidence-score.js";
 import { SuggestionType } from "../../domain/value-objects/suggestion-type.js";
 
 /**
  * Parser determinista (`AI_PROVIDER=fake`): toma el primer número del texto. Con un catálogo
- * propone en la moneda de la familia; sin él, en la moneda por defecto (CLP).
+ * propone en la moneda de la familia; sin él, en la moneda por defecto (CLP). Si el texto nombra
+ * otra familia de la persona propone una transferencia: un ingreso si dice "recibí", o un gasto.
  */
 class FakeNaturalLanguageParser implements NaturalLanguageParserPort {
   constructor(private readonly catalogPort?: ExpenseParsingCatalogPort) {}
@@ -28,16 +30,22 @@ class FakeNaturalLanguageParser implements NaturalLanguageParserPort {
     const minorUnits = Math.round(amount * 10 ** currency.exponent);
     if (minorUnits <= 0) throw new UnparseableTextError();
 
+    const families = context.otherFamilies ?? [];
+    const mentioned = families.map(({ name }) => name).filter((name) => mentions(text, name));
+    const transfer = resolveSuggestedTransfer(text, mentioned, families, currency.toString());
+
     return ExpenseSuggestion.create({
       familyId: context.familyId,
       requestedBy: context.requestedBy,
       rawInput: text,
-      suggestedType: SuggestionType.Expense,
+      suggestedType:
+        transfer && /recib/i.test(text) ? SuggestionType.Income : SuggestionType.Expense,
       suggestedAmount: Money.ofMinor(minorUnits, currency),
       suggestedCategoryId: null,
       suggestedTagId: null,
       suggestedDate: TransactionDate.of(new Date()),
       confidence: ConfidenceScore.create(0.5),
+      transfer,
     });
   }
 
@@ -46,6 +54,17 @@ class FakeNaturalLanguageParser implements NaturalLanguageParserPort {
     const catalog = await this.catalogPort.load(familyId);
     return Currency.of(catalog.currency);
   }
+}
+
+/** El texto contiene el nombre como palabras completas. */
+function mentions(text: string, name: string): boolean {
+  const words = (value: string) =>
+    ` ${value
+      .toLocaleLowerCase("es")
+      .split(/[^\p{L}\p{N}]+/u)
+      .filter(Boolean)
+      .join(" ")} `;
+  return words(text).includes(words(name));
 }
 
 function extractAmount(text: string): number | null {

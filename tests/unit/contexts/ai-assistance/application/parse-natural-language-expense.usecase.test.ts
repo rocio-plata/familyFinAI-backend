@@ -69,6 +69,36 @@ describe("ParseNaturalLanguageExpenseUseCase", () => {
     assert(eventBus.publishedEvents[0] instanceof SuggestionGenerated);
   });
 
+  test("solo consulta las demás familias si el cliente admite transferencias", async () => {
+    const parser = new StubNaturalLanguageParser();
+    const otherFamilies = [{ id: "casa", name: "Casa", currency: "CLP" }];
+    const asked: string[][] = [];
+    const useCase = new ParseNaturalLanguageExpenseUseCase(
+      parser,
+      new InMemorySuggestionRepository(),
+      new FakeEventBus(),
+      undefined,
+      {
+        othersOf: async (userId, familyId) => {
+          asked.push([userId, familyId]);
+          return otherFamilies;
+        },
+      },
+    );
+    const input = {
+      familyId: FamilyId.generate(),
+      requestedBy: UserId.generate(),
+      rawText: "Pasé $25.000 a Casa",
+    };
+
+    await useCase.execute(input);
+    await useCase.execute({ ...input, supportsTransfers: true });
+
+    assert.deepEqual(asked, [[input.requestedBy.toString(), input.familyId.toString()]]);
+    assert.equal(parser.contexts[0]?.otherFamilies, undefined);
+    assert.deepEqual(parser.contexts[1]?.otherFamilies, otherFamilies);
+  });
+
   test("propaga el error cuando el texto no se puede interpretar", async () => {
     const parser = new StubNaturalLanguageParser();
     parser.shouldReject = true;

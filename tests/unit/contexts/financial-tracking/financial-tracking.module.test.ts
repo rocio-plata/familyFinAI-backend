@@ -31,7 +31,7 @@ function buildModule() {
       financialItemRepository: new InMemoryFinancialItemRepository(),
       paymentMethodRepository,
       preferenceRepository,
-      transferRepository: new InMemoryTransferRepository(),
+      transferRepository: new InMemoryTransferRepository(new InMemoryFinancialItemRepository()),
       unitOfWork: new DirectUnitOfWork(),
       eventBus,
     },

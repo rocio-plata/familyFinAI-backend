@@ -44,6 +44,7 @@ import { GetCategoriesQuery } from "./application/queries/get-categories.query.j
 import { GetDefaultPaymentMethodQuery } from "./application/queries/get-default-payment-method.query.js";
 import { GetFinancialItemQuery } from "./application/queries/get-financial-item.query.js";
 import { GetFinancialItemsQuery } from "./application/queries/get-financial-items.query.js";
+import { GetLatestTransferQuery } from "./application/queries/get-latest-transfer.query.js";
 import { GetPaymentMethodsQuery } from "./application/queries/get-payment-methods.query.js";
 import { GetTransferQuery } from "./application/queries/get-transfer.query.js";
 import { GetTransferLinksQuery } from "./application/queries/get-transfer-links.query.js";
@@ -91,6 +92,7 @@ interface FinancialTrackingModule {
     getFinancialItems: GetFinancialItemsQuery;
     getPaymentMethods: GetPaymentMethodsQuery;
     getTransfer: GetTransferQuery;
+    getLatestTransfer: GetLatestTransferQuery;
     getTransferLinks: GetTransferLinksQuery;
     updateCategory: UpdateCategoryUseCase;
     renameTag: RenameTagUseCase;
@@ -216,6 +218,11 @@ function buildFinancialTrackingModule(
       deps.financialItemRepository,
       getFamilySummariesQuery,
     ),
+    getLatestTransfer: new GetLatestTransferQuery(
+      deps.transferRepository,
+      deps.financialItemRepository,
+      getFamilySummariesQuery,
+    ),
     getTransferLinks: new GetTransferLinksQuery(deps.transferRepository, getFamilySummariesQuery),
     updateCategory: new UpdateCategoryUseCase(deps.categoryRepository, getFamilyMembershipQuery),
     renameTag: new RenameTagUseCase(deps.categoryRepository, getFamilyMembershipQuery),
@@ -331,6 +338,7 @@ function buildFinancialTrackingModule(
         updateTransferUseCase: useCases.updateTransfer,
         deleteTransferUseCase: useCases.deleteTransfer,
         getTransferQuery: useCases.getTransfer,
+        getLatestTransferQuery: useCases.getLatestTransfer,
         getTransferLinksQuery: useCases.getTransferLinks,
       });
     },

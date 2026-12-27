@@ -3,14 +3,18 @@ import type { FastifyInstance, preHandlerHookHandler } from "fastify";
 import { requireFamilyMembership } from "../../platform/auth/require-family-membership.middleware.js";
 import type { EventBus } from "../../platform/events/event-bus.js";
 import type { GetBudgetsQuery } from "../budgeting/application/queries/get-budgets.query.js";
+import type { GetFamiliesForUserQuery } from "../family-access/application/queries/get-families-for-user.query.js";
 import type { GetFamilyDefaultCurrencyQuery } from "../family-access/application/queries/get-family-default-currency.query.js";
 import type { GetFamilyMembersQuery } from "../family-access/application/queries/get-family-members.query.js";
 import type { GetFamilyMembershipQuery } from "../family-access/application/queries/get-family-membership.query.js";
 import type { CreateFinancialItemUseCase } from "../financial-tracking/application/commands/create-financial-item.usecase.js";
+import type { CreateTransferUseCase } from "../financial-tracking/application/commands/create-transfer.usecase.js";
 import type { GetCategoriesQuery } from "../financial-tracking/application/queries/get-categories.query.js";
 import type { GetFinancialItemQuery } from "../financial-tracking/application/queries/get-financial-item.query.js";
 import type { GetFinancialItemsQuery } from "../financial-tracking/application/queries/get-financial-items.query.js";
 import type { GetPaymentMethodsQuery } from "../financial-tracking/application/queries/get-payment-methods.query.js";
+import type { GetTransferQuery } from "../financial-tracking/application/queries/get-transfer.query.js";
+import type { GetTransferLinksQuery } from "../financial-tracking/application/queries/get-transfer-links.query.js";
 import { AskFinancialQuestionUseCase } from "./application/commands/ask-financial-question.usecase.js";
 import { ConfirmSuggestionUseCase } from "./application/commands/confirm-suggestion.usecase.js";
 import { DiscardSuggestionUseCase } from "./application/commands/discard-suggestion.usecase.js";
@@ -26,6 +30,7 @@ import type { AiUsageRepository } from "./domain/repositories/ai-usage.repositor
 import type { MerchantCategoryHistoryRepository } from "./domain/repositories/merchant-category-history.repository.js";
 import type { SuggestionRepository } from "./domain/repositories/suggestion.repository.js";
 import { FinancialDataAssistantAdapter } from "./infrastructure/adapters/assistant-data.adapter.js";
+import { FamilyAccessUserFamilies } from "./infrastructure/adapters/family-access-user-families.adapter.js";
 import { FinancialTrackingExpenseParsingCatalog } from "./infrastructure/adapters/financial-tracking-expense-parsing-catalog.adapter.js";
 import { registerAiAssistanceRoutes } from "./infrastructure/http/ai-assistance.routes.js";
 import { FakeFinancialQuestionModel } from "./infrastructure/providers/fake-financial-question-model.adapter.js";
@@ -43,8 +48,12 @@ interface AiAssistanceModuleDependencies {
   getCategoriesQuery: GetCategoriesQuery;
   getFamilyMembershipQuery: GetFamilyMembershipQuery;
   getFamilyDefaultCurrencyQuery: GetFamilyDefaultCurrencyQuery;
+  getFamiliesForUserQuery: GetFamiliesForUserQuery;
   createFinancialItemUseCase: CreateFinancialItemUseCase;
   getFinancialItemQuery: GetFinancialItemQuery;
+  createTransferUseCase: CreateTransferUseCase;
+  getTransferQuery: GetTransferQuery;
+  getTransferLinksQuery: GetTransferLinksQuery;
   /** Lecturas del Asistente: sus cifras salen de los movimientos, no de acumulados. */
   getFinancialItemsQuery: GetFinancialItemsQuery;
   getPaymentMethodsQuery: GetPaymentMethodsQuery;
@@ -76,6 +85,7 @@ function buildAiAssistanceModule(deps: AiAssistanceModuleDependencies): AiAssist
     deps.getCategoriesQuery,
     deps.getFamilyDefaultCurrencyQuery,
   );
+  const userFamilies = new FamilyAccessUserFamilies(deps.getFamiliesForUserQuery);
   const parser = buildNaturalLanguageParser(deps, catalog);
   const scanner = buildReceiptScanner(deps, catalog);
   const usagePolicy = deps.aiUsageRepository
@@ -87,6 +97,7 @@ function buildAiAssistanceModule(deps: AiAssistanceModuleDependencies): AiAssist
       deps.suggestionRepository,
       deps.eventBus,
       usagePolicy,
+      userFamilies,
     ),
     scanReceipt: new ScanReceiptUseCase(
       scanner,
@@ -102,9 +113,11 @@ function buildAiAssistanceModule(deps: AiAssistanceModuleDependencies): AiAssist
       deps.getFinancialItemQuery,
       deps.merchantCategoryHistoryRepository,
       deps.eventBus,
+      deps.createTransferUseCase,
+      deps.getTransferQuery,
     ),
     discardSuggestion: new DiscardSuggestionUseCase(deps.suggestionRepository, deps.eventBus),
-    getPendingSuggestions: new GetPendingSuggestionsQuery(deps.suggestionRepository),
+    getPendingSuggestions: new GetPendingSuggestionsQuery(deps.suggestionRepository, userFamilies),
     askFinancialQuestion: new AskFinancialQuestionUseCase(
       new FinancialDataAssistantAdapter({
         getCategoriesQuery: deps.getCategoriesQuery,
@@ -132,6 +145,7 @@ function buildAiAssistanceModule(deps: AiAssistanceModuleDependencies): AiAssist
         discardSuggestionUseCase: useCases.discardSuggestion,
         getPendingSuggestionsQuery: useCases.getPendingSuggestions,
         askFinancialQuestionUseCase: useCases.askFinancialQuestion,
+        getTransferLinksQuery: deps.getTransferLinksQuery,
         aiUsagePolicy: usagePolicy,
       });
     },

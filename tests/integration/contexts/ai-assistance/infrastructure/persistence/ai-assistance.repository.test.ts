@@ -8,6 +8,7 @@ import { ReceiptSuggestion } from "../../../../../../src/contexts/ai-assistance/
 import { ConfidenceScore } from "../../../../../../src/contexts/ai-assistance/domain/value-objects/confidence-score.js";
 import { MerchantName } from "../../../../../../src/contexts/ai-assistance/domain/value-objects/merchant-name.js";
 import { ReceiptImageRef } from "../../../../../../src/contexts/ai-assistance/domain/value-objects/receipt-image-ref.js";
+import type { SuggestedTransfer } from "../../../../../../src/contexts/ai-assistance/domain/value-objects/suggested-transfer.js";
 import { SuggestionStatus } from "../../../../../../src/contexts/ai-assistance/domain/value-objects/suggestion-status.js";
 import { SuggestionType } from "../../../../../../src/contexts/ai-assistance/domain/value-objects/suggestion-type.js";
 import { DrizzleMerchantCategoryHistoryRepository } from "../../../../../../src/contexts/ai-assistance/infrastructure/persistence/drizzle-merchant-category-history.repository.js";
@@ -69,6 +70,36 @@ describe("Persistencia Drizzle de AI Assistance (integración)", () => {
     assert.equal(found?.suggestedAmount.amount, 25000);
     assert.equal(found?.suggestedType, SuggestionType.Expense);
     assert.equal(found?.pullDomainEvents().length, 0);
+  });
+
+  test("conserva la transferencia sugerida o el motivo por el que falta la familia", {
+    skip,
+  }, async () => {
+    const transfers: SuggestedTransfer[] = [
+      { counterpartFamilyId: FamilyId.generate().toString(), issue: null },
+      { counterpartFamilyId: null, issue: "AMBIGUOUS_FAMILY" },
+      { counterpartFamilyId: null, issue: "OTHER_CURRENCY" },
+    ];
+    for (const transfer of [null, ...transfers]) {
+      const suggestion = ExpenseSuggestion.create({
+        familyId: FamilyId.generate().toString(),
+        requestedBy: UserId.generate().toString(),
+        rawInput: "Pasé $25.000 a Casa",
+        suggestedType: SuggestionType.Expense,
+        suggestedAmount: Money.of(25000, Currency.of("CLP")),
+        suggestedCategoryId: null,
+        suggestedTagId: null,
+        suggestedDate: TransactionDate.of(new Date("2026-09-01T12:00:00Z")),
+        confidence: ConfidenceScore.create(0.5),
+        transfer,
+      });
+      suggestionIds.push(suggestion.id.toString());
+      await repository.save(suggestion);
+      const found = await repository.findById(suggestion.id);
+
+      assert(found instanceof ExpenseSuggestion);
+      assert.deepEqual(found.transfer, transfer);
+    }
   });
 
   test("guarda y reconstituye una sugerencia de recibo confirmada", { skip }, async () => {

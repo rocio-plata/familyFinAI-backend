@@ -11,15 +11,17 @@ import { InMemoryFinancialItemRepository } from "./doubles/in-memory-financial-i
 function buildTestFinancialTrackingDependencies(
   overrides: Partial<FinancialTrackingModuleDependencies> = {},
 ): FinancialTrackingModuleDependencies {
+  const financialItemRepository =
+    overrides.financialItemRepository ?? new InMemoryFinancialItemRepository();
   return {
     categoryRepository: overrides.categoryRepository ?? new InMemoryCategoryRepository(),
-    financialItemRepository:
-      overrides.financialItemRepository ?? new InMemoryFinancialItemRepository(),
+    financialItemRepository,
     paymentMethodRepository:
       overrides.paymentMethodRepository ?? new InMemoryPaymentMethodRepository(),
     preferenceRepository:
       overrides.preferenceRepository ?? new InMemoryUserPaymentMethodPreferenceRepository(),
-    transferRepository: overrides.transferRepository ?? new InMemoryTransferRepository(),
+    transferRepository:
+      overrides.transferRepository ?? new InMemoryTransferRepository(financialItemRepository),
     unitOfWork: overrides.unitOfWork ?? new DirectUnitOfWork(),
     eventBus: overrides.eventBus ?? new FakeEventBus(),
   };

@@ -209,6 +209,50 @@ describe("Persistencia Drizzle de transferencias (integración)", () => {
     assert.equal(await reader, null);
   });
 
+  test("encuentra la última que registró una persona en un sentido", { skip }, async () => {
+    const { source, destination, transfer } = await buildTransfer();
+    const criteria = {
+      sourceFamilyId: source.familyId,
+      destinationFamilyId: destination.familyId,
+      createdBy: transfer.createdBy,
+    };
+    async function register(occurredOn: string, createdBy = transfer.createdBy) {
+      const added = Transfer.create({
+        id: TransferId.generate(),
+        familyId: source.familyId,
+        counterpartFamilyId: destination.familyId,
+        direction: TransferDirection.Out,
+        createdBy,
+      });
+      await transferRepository.add(added);
+      for (const side of [source, destination]) {
+        const item = buildItem(side, added.id);
+        item.updateOccurredOn(TransactionDate.of(new Date(occurredOn)));
+        await itemRepository.save(item);
+      }
+      return added;
+    }
+    assert.equal(await transferRepository.findLatest(criteria), null);
+
+    const newest = await register("2026-03-01T12:00:00.000Z");
+    await register("2026-02-01T12:00:00.000Z");
+    await register("2026-04-01T12:00:00.000Z", UserId.generate());
+    assert.ok((await transferRepository.findLatest(criteria))?.id.equals(newest.id));
+
+    const sameDate = await register("2026-03-01T12:00:00.000Z");
+    assert.ok((await transferRepository.findLatest(criteria))?.id.equals(sameDate.id));
+    sameDate.separate(new Date());
+    await transferRepository.save(sameDate);
+    assert.ok((await transferRepository.findLatest(criteria))?.id.equals(newest.id));
+
+    const opposite = await transferRepository.findLatest({
+      ...criteria,
+      sourceFamilyId: destination.familyId,
+      destinationFamilyId: source.familyId,
+    });
+    assert.equal(opposite, null);
+  });
+
   test("guarda la separación", { skip }, async () => {
     const { transfer } = await buildTransfer();
     await transferRepository.add(transfer);

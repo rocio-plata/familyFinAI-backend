@@ -3,7 +3,6 @@ import type { FastifyInstance, preHandlerHookHandler } from "fastify";
 import { Currency } from "../../../../shared-kernel/domain/currency.js";
 import { Money } from "../../../../shared-kernel/domain/money.js";
 import { FamilyId } from "../../../family-access/domain/value-objects/family-id.js";
-import type { UserId } from "../../../family-access/domain/value-objects/user-id.js";
 import type {
   CreateTransferUseCase,
   TransferPartInput,
@@ -13,10 +12,9 @@ import type {
   TransferPartChange,
   UpdateTransferUseCase,
 } from "../../application/commands/update-transfer.usecase.js";
-import { toFinancialItemDTO } from "../../application/queries/get-financial-items.query.js";
+import type { GetLatestTransferQuery } from "../../application/queries/get-latest-transfer.query.js";
 import type { GetTransferQuery } from "../../application/queries/get-transfer.query.js";
 import type { GetTransferLinksQuery } from "../../application/queries/get-transfer-links.query.js";
-import type { TransferParts } from "../../application/transfer-access.js";
 import { CategoryId } from "../../domain/value-objects/category-id.js";
 import { Note } from "../../domain/value-objects/note.js";
 import { PaymentMethodId } from "../../domain/value-objects/payment-method-id.js";
@@ -25,7 +23,7 @@ import { Title } from "../../domain/value-objects/title.js";
 import { TransactionDate } from "../../domain/value-objects/transaction-date.js";
 import { TransferDirection } from "../../domain/value-objects/transfer-direction.js";
 import { TransferId } from "../../domain/value-objects/transfer-id.js";
-import { serializeFinancialItem } from "./financial-item.dto.js";
+import { serializeTransfer } from "./transfer.dto.js";
 
 type TransferRoutesDependencies = {
   authenticate: preHandlerHookHandler;
@@ -34,6 +32,7 @@ type TransferRoutesDependencies = {
   updateTransferUseCase: UpdateTransferUseCase;
   deleteTransferUseCase: DeleteTransferUseCase;
   getTransferQuery: GetTransferQuery;
+  getLatestTransferQuery: GetLatestTransferQuery;
   getTransferLinksQuery: GetTransferLinksQuery;
 };
 
@@ -67,6 +66,12 @@ const partChangeSchema = {
   properties: partSchema.properties,
 };
 
+const familyParamsSchema = {
+  type: "object",
+  required: ["familyId"],
+  properties: { familyId: { type: "string", minLength: 1 } },
+};
+
 const transferParamsSchema = {
   type: "object",
   required: ["familyId", "transferId"],
@@ -82,11 +87,7 @@ function registerTransferRoutes(app: FastifyInstance, deps: TransferRoutesDepend
     {
       preHandler: [deps.authenticate, deps.requireFamilyMembership()],
       schema: {
-        params: {
-          type: "object",
-          required: ["familyId"],
-          properties: { familyId: { type: "string", minLength: 1 } },
-        },
+        params: familyParamsSchema,
         body: {
           type: "object",
           required: [
@@ -136,7 +137,7 @@ function registerTransferRoutes(app: FastifyInstance, deps: TransferRoutesDepend
         id: TransferId.of(body.id),
         familyId: FamilyId.of(familyId),
         counterpartFamilyId: FamilyId.of(body.counterpartFamilyId),
-        direction: body.direction === "OUT" ? TransferDirection.Out : TransferDirection.In,
+        direction: toDirection(body.direction),
         requestedBy: request.userId,
         amount: Money.of(body.amount, Currency.of(body.currency)),
         title: Title.of(body.title),
@@ -146,7 +147,42 @@ function registerTransferRoutes(app: FastifyInstance, deps: TransferRoutesDepend
         counterpart: toPartInput(body.counterpart),
       });
 
-      return reply.code(201).send(await serializeTransfer(deps, parts, request.userId));
+      return reply
+        .code(201)
+        .send(await serializeTransfer(deps.getTransferLinksQuery, parts, request.userId));
+    },
+  );
+
+  app.get(
+    "/families/:familyId/transfers/latest",
+    {
+      preHandler: [deps.authenticate, deps.requireFamilyMembership()],
+      schema: {
+        params: familyParamsSchema,
+        querystring: {
+          type: "object",
+          required: ["counterpartFamilyId", "direction"],
+          properties: {
+            counterpartFamilyId: { type: "string", minLength: 1 },
+            direction: { type: "string", enum: ["OUT", "IN"] },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      const { familyId } = request.params as { familyId: string };
+      const query = request.query as { counterpartFamilyId: string; direction: "OUT" | "IN" };
+      const parts = await deps.getLatestTransferQuery.execute({
+        familyId: FamilyId.of(familyId),
+        counterpartFamilyId: FamilyId.of(query.counterpartFamilyId),
+        direction: toDirection(query.direction),
+        requestedBy: request.userId,
+      });
+      if (!parts) return reply.code(204).send();
+
+      return reply
+        .code(200)
+        .send(await serializeTransfer(deps.getTransferLinksQuery, parts, request.userId));
     },
   );
 
@@ -166,7 +202,9 @@ function registerTransferRoutes(app: FastifyInstance, deps: TransferRoutesDepend
         requestedBy: request.userId,
       });
 
-      return reply.code(200).send(await serializeTransfer(deps, parts, request.userId));
+      return reply
+        .code(200)
+        .send(await serializeTransfer(deps.getTransferLinksQuery, parts, request.userId));
     },
   );
 
@@ -222,7 +260,9 @@ function registerTransferRoutes(app: FastifyInstance, deps: TransferRoutesDepend
         ...(counterpart ? { counterpart: toPartChange(counterpart) } : {}),
       });
 
-      return reply.code(200).send(await serializeTransfer(deps, parts, request.userId));
+      return reply
+        .code(200)
+        .send(await serializeTransfer(deps.getTransferLinksQuery, parts, request.userId));
     },
   );
 
@@ -245,6 +285,10 @@ function registerTransferRoutes(app: FastifyInstance, deps: TransferRoutesDepend
   );
 }
 
+function toDirection(direction: "OUT" | "IN"): TransferDirection {
+  return direction === "OUT" ? TransferDirection.Out : TransferDirection.In;
+}
+
 function toPartChange(part: TransferPartChangeBody): TransferPartChange {
   return {
     ...(part.categoryId
@@ -264,22 +308,6 @@ function toPartInput(part: TransferPartBody): TransferPartInput {
     categoryId: CategoryId.of(part.categoryId),
     tagId: part.tagId ? TagId.of(part.tagId) : null,
     paymentMethodId: PaymentMethodId.of(part.paymentMethodId),
-  };
-}
-
-async function serializeTransfer(
-  deps: TransferRoutesDependencies,
-  { transfer, own, counterpart }: TransferParts,
-  viewerId: UserId,
-) {
-  const links = await deps.getTransferLinksQuery.execute({ items: [own, counterpart], viewerId });
-  return {
-    id: transfer.id.toString(),
-    own: serializeFinancialItem(toFinancialItemDTO(own), links.get(own.id.toString())),
-    counterpart: serializeFinancialItem(
-      toFinancialItemDTO(counterpart),
-      links.get(counterpart.id.toString()),
-    ),
   };
 }
 

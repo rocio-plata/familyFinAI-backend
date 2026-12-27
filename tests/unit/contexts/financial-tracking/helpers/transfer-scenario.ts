@@ -31,7 +31,7 @@ async function buildTransferScenario() {
   const categoryRepository = new InMemoryCategoryRepository();
   const paymentMethodRepository = new InMemoryPaymentMethodRepository();
   const itemRepository = new InMemoryFinancialItemRepository();
-  const transferRepository = new InMemoryTransferRepository();
+  const transferRepository = new InMemoryTransferRepository(itemRepository);
   const eventBus = new FakeEventBus();
   const userId = UserId.generate();
 
