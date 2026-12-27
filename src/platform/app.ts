@@ -70,6 +70,7 @@ function buildApp(dependencies: AppDependencies): FastifyInstance {
         dependencies.financialTracking,
         familyAccessModule.useCases.getFamilyMembership,
         familyAccessModule.useCases.getFamilyDefaultCurrency,
+        familyAccessModule.useCases.getFamilySummaries,
       )
     : null;
   const reportingModule =

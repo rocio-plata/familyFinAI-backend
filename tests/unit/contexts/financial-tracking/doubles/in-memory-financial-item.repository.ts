@@ -9,6 +9,7 @@ import type { CategoryId } from "../../../../../src/contexts/financial-tracking/
 import type { FinancialItemId } from "../../../../../src/contexts/financial-tracking/domain/value-objects/financial-item-id.js";
 import type { PaymentMethodId } from "../../../../../src/contexts/financial-tracking/domain/value-objects/payment-method-id.js";
 import type { TagId } from "../../../../../src/contexts/financial-tracking/domain/value-objects/tag-id.js";
+import type { TransferId } from "../../../../../src/contexts/financial-tracking/domain/value-objects/transfer-id.js";
 
 class InMemoryFinancialItemRepository implements FinancialItemRepository {
   private items = new Map<string, FinancialItem>();
@@ -55,6 +56,10 @@ class InMemoryFinancialItemRepository implements FinancialItemRepository {
       }
       return true;
     });
+  }
+
+  async findByTransferId(transferId: TransferId): Promise<FinancialItem[]> {
+    return [...this.items.values()].filter((item) => item.transferId?.equals(transferId));
   }
 
   async delete(id: FinancialItemId): Promise<void> {

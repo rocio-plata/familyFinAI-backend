@@ -9,24 +9,17 @@ import {
   type CreateFinancialItemProps,
   FinancialItem,
 } from "../../domain/entities/financial-item.js";
-import { CategoryNotActiveError } from "../../domain/errors/category-not-active.error.js";
-import { CategoryNotFoundError } from "../../domain/errors/category-not-found.error.js";
 import { NoDefaultPaymentMethodSetError } from "../../domain/errors/no-default-payment-method-set.error.js";
-import { PaymentMethodNotActiveError } from "../../domain/errors/payment-method-not-active.error.js";
-import { PaymentMethodNotFoundError } from "../../domain/errors/payment-method-not-found.error.js";
-import { TagDoesNotBelongToCategoryError } from "../../domain/errors/tag-does-not-belong-to-category.error.js";
-import { TagNotActiveError } from "../../domain/errors/tag-not-active.error.js";
 import type { CategoryRepository } from "../../domain/repositories/category.repository.js";
 import type { FinancialItemRepository } from "../../domain/repositories/financial-item.repository.js";
 import type { PaymentMethodRepository } from "../../domain/repositories/payment-method.repository.js";
 import type { UserPaymentMethodPreferenceRepository } from "../../domain/repositories/user-payment-method-preference.repository.js";
-import { CategoryAssignment } from "../../domain/value-objects/category-assignment.js";
+import { CategoryAssignmentService } from "../../domain/services/category-assignment.service.js";
+import { PaymentMethodAssignmentService } from "../../domain/services/payment-method-assignment.service.js";
 import type { CategoryId } from "../../domain/value-objects/category-id.js";
-import { CategoryStatus } from "../../domain/value-objects/category-status.js";
 import type { Note } from "../../domain/value-objects/note.js";
 import type { PaymentMethodId } from "../../domain/value-objects/payment-method-id.js";
 import type { TagId } from "../../domain/value-objects/tag-id.js";
-import { TagStatus } from "../../domain/value-objects/tag-status.js";
 import type { Title } from "../../domain/value-objects/title.js";
 import type { TransactionDate } from "../../domain/value-objects/transaction-date.js";
 
@@ -43,14 +36,20 @@ interface CreateFinancialItemInput {
 }
 
 class CreateFinancialItemUseCase {
+  private readonly categoryAssignment: CategoryAssignmentService;
+  private readonly paymentMethodAssignment: PaymentMethodAssignmentService;
+
   constructor(
     private readonly itemRepository: FinancialItemRepository,
-    private readonly categoryRepository: CategoryRepository,
+    categoryRepository: CategoryRepository,
     private readonly eventBus: EventBus,
-    private readonly paymentMethodRepository: PaymentMethodRepository,
+    paymentMethodRepository: PaymentMethodRepository,
     private readonly preferenceRepository: UserPaymentMethodPreferenceRepository,
     private readonly getFamilyDefaultCurrencyQuery?: GetFamilyDefaultCurrencyQuery,
-  ) {}
+  ) {
+    this.categoryAssignment = new CategoryAssignmentService(categoryRepository);
+    this.paymentMethodAssignment = new PaymentMethodAssignmentService(paymentMethodRepository);
+  }
 
   async execute(input: CreateFinancialItemInput): Promise<FinancialItem> {
     if (this.getFamilyDefaultCurrencyQuery) {
@@ -65,58 +64,32 @@ class CreateFinancialItemUseCase {
       }
     }
     const paymentMethodId = await this.resolvePaymentMethodId(input);
-    const paymentMethod = await this.paymentMethodRepository.findById(paymentMethodId);
-    if (!paymentMethod?.familyId.equals(input.familyId)) {
-      throw new PaymentMethodNotFoundError(paymentMethodId.toString());
-    }
-    if (paymentMethod.status !== CategoryStatus.Active) {
-      throw new PaymentMethodNotActiveError(paymentMethodId.toString());
-    }
+    await this.paymentMethodAssignment.assertUsable(input.familyId, paymentMethodId);
 
-    // 1. Buscar la categoría
-    const category = await this.categoryRepository.findById(input.categoryId);
-    if (!category) {
-      throw new CategoryNotFoundError(input.categoryId.toString());
-    }
+    // 1. Validar categoría y tag: de la familia y activos
+    const { assignment, type } = await this.categoryAssignment.resolve(
+      input.familyId,
+      input.categoryId,
+      input.tagId,
+    );
 
-    // 2. Validar que la categoría esté activa
-    if (category.status !== CategoryStatus.Active) {
-      throw new CategoryNotActiveError(input.categoryId.toString());
-    }
-
-    // 3. Si hay tag, validar que existe, pertenece a la categoría, y está activo
-    if (input.tagId !== null) {
-      const tagId = input.tagId;
-      const tag = category.tags.find((t) => t.id.equals(tagId));
-      if (!tag) {
-        throw new TagDoesNotBelongToCategoryError(tagId.toString(), input.categoryId.toString());
-      }
-
-      if (tag.status !== TagStatus.Active) {
-        throw new TagNotActiveError(input.tagId.toString());
-      }
-    }
-
-    // 4. Construir CategoryAssignment
-    const categoryAssignment = CategoryAssignment.of(input.categoryId, input.tagId);
-
-    // 5. Crear el FinancialItem
+    // 2. Crear el FinancialItem
     const props: CreateFinancialItemProps = {
       familyId: input.familyId,
       recordedBy: input.recordedBy,
       paymentMethodId,
       amount: input.amount,
-      category: categoryAssignment,
+      category: assignment,
       title: input.title,
       occurredOn: input.occurredOn,
       ...(input.note && { note: input.note }),
     };
-    const item = FinancialItem.create(props, category.type);
+    const item = FinancialItem.create(props, type);
 
-    // 6. Persistir
+    // 3. Persistir
     await this.itemRepository.save(item);
 
-    // 7. Publicar eventos
+    // 4. Publicar eventos
     for (const event of item.pullDomainEvents()) {
       await this.eventBus.publish(event);
     }

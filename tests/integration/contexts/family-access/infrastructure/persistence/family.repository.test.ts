@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { after, describe, test } from "node:test";
 import { eq } from "drizzle-orm";
 import { Family } from "../../../../../../src/contexts/family-access/domain/entities/family.js";
+import { FamilyId } from "../../../../../../src/contexts/family-access/domain/value-objects/family-id.js";
 import { FamilyName } from "../../../../../../src/contexts/family-access/domain/value-objects/family-name.js";
 import { Role } from "../../../../../../src/contexts/family-access/domain/value-objects/role.js";
 import { UserId } from "../../../../../../src/contexts/family-access/domain/value-objects/user-id.js";
@@ -52,5 +53,21 @@ describe("Persistencia Drizzle de familias (integración)", () => {
     const foundByMember = await familyRepository.findAllByMemberUserId(newMember);
     assert.equal(foundByMember.length, 1);
     assert.ok(foundByMember[0]?.id.equals(family.id));
+  });
+
+  test("recupera varias familias a la vez, cada una con sus miembros", { skip }, async () => {
+    const home = Family.create(FamilyName.of("Casa"), UserId.generate());
+    const personal = Family.create(FamilyName.of("Personal"), UserId.generate());
+    personal.addMemberFromInvitationData(UserId.generate(), Role.member());
+    createdFamilyIds.push(home.id.toString(), personal.id.toString());
+    await familyRepository.save(home);
+    await familyRepository.save(personal);
+
+    const found = await familyRepository.findByIds([home.id, personal.id, FamilyId.generate()]);
+    const membersByName = Object.fromEntries(
+      found.map((family) => [family.name.toString(), family.members.length]),
+    );
+    assert.deepEqual(membersByName, { Casa: 1, Personal: 2 });
+    assert.deepEqual(await familyRepository.findByIds([]), []);
   });
 });

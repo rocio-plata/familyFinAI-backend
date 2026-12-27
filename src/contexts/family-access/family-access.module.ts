@@ -21,6 +21,7 @@ import { GetFamilyInvitationsQuery } from "./application/queries/get-family-invi
 import { GetFamilyMembersQuery } from "./application/queries/get-family-members.query.js";
 import { GetFamilyMembershipQuery } from "./application/queries/get-family-membership.query.js";
 import { GetFamilySettingsQuery } from "./application/queries/get-family-settings.query.js";
+import { GetFamilySummariesQuery } from "./application/queries/get-family-summaries.query.js";
 import { GetMyNotificationsQuery } from "./application/queries/get-my-notifications.query.js";
 import { GetMyPendingInvitationsQuery } from "./application/queries/get-my-pending-invitations.query.js";
 import { GetUnreadNotificationsCountQuery } from "./application/queries/get-unread-notifications-count.query.js";
@@ -57,6 +58,7 @@ interface FamilyAccessModule {
     getFamiliesForUser: GetFamiliesForUserQuery;
     getFamilyDefaultCurrency: GetFamilyDefaultCurrencyQuery;
     getFamilyMembership: GetFamilyMembershipQuery;
+    getFamilySummaries: GetFamilySummariesQuery;
     getFamilyMembers: GetFamilyMembersQuery;
     getFamilySettings: GetFamilySettingsQuery;
     declineInvitation: DeclineInvitationUseCase;
@@ -97,6 +99,7 @@ function buildFamilyAccessModule(deps: FamilyAccessModuleDependencies): FamilyAc
     getFamiliesForUser: new GetFamiliesForUserQuery(deps.familyRepository),
     getFamilyDefaultCurrency: new GetFamilyDefaultCurrencyQuery(deps.familyRepository),
     getFamilyMembership: new GetFamilyMembershipQuery(deps.familyRepository),
+    getFamilySummaries: new GetFamilySummariesQuery(deps.familyRepository),
     getFamilyMembers: new GetFamilyMembersQuery(deps.familyRepository, deps.userDirectory),
     getFamilySettings: new GetFamilySettingsQuery(deps.familyRepository, deps.financialActivity),
     declineInvitation: new DeclineInvitationUseCase(

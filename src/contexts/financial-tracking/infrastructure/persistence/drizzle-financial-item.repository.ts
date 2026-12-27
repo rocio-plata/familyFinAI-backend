@@ -2,6 +2,7 @@
 
 import { and, eq, gte, lte } from "drizzle-orm";
 import { db } from "../../../../platform/db/connection.js";
+import type { TransactionClient } from "../../../../platform/db/unit-of-work.js";
 import type { FamilyId } from "../../../family-access/domain/value-objects/family-id.js";
 import { FinancialItem } from "../../domain/entities/financial-item.js";
 import type {
@@ -13,11 +14,12 @@ import type { FinancialItemId } from "../../domain/value-objects/financial-item-
 import { FinancialItemType } from "../../domain/value-objects/financial-item-type.js";
 import type { PaymentMethodId } from "../../domain/value-objects/payment-method-id.js";
 import type { TagId } from "../../domain/value-objects/tag-id.js";
+import type { TransferId } from "../../domain/value-objects/transfer-id.js";
 import { financialItems } from "./schema.js";
 
 class DrizzleFinancialItemRepository implements FinancialItemRepository {
-  async save(item: FinancialItem): Promise<void> {
-    await db
+  async save(item: FinancialItem, tx?: TransactionClient): Promise<void> {
+    await (tx ?? db)
       .insert(financialItems)
       .values({
         id: item.id.toString(),
@@ -33,6 +35,7 @@ class DrizzleFinancialItemRepository implements FinancialItemRepository {
         note: item.note?.toString() ?? null,
         occurredOn: item.occurredOn.value,
         createdAt: item.createdAt,
+        transferId: item.transferId?.toString() ?? null,
       })
       .onConflictDoUpdate({
         target: financialItems.id,
@@ -80,6 +83,14 @@ class DrizzleFinancialItemRepository implements FinancialItemRepository {
     return rows.map((row) => this.toDomain(row));
   }
 
+  async findByTransferId(transferId: TransferId, tx?: TransactionClient): Promise<FinancialItem[]> {
+    const rows = await (tx ?? db)
+      .select()
+      .from(financialItems)
+      .where(eq(financialItems.transferId, transferId.toString()));
+    return rows.map((row) => this.toDomain(row));
+  }
+
   async existsByFamilyId(familyId: FamilyId): Promise<boolean> {
     const row = await db
       .select({ id: financialItems.id })
@@ -89,8 +100,8 @@ class DrizzleFinancialItemRepository implements FinancialItemRepository {
     return row.length > 0;
   }
 
-  async delete(id: FinancialItemId): Promise<void> {
-    await db.delete(financialItems).where(eq(financialItems.id, id.toString()));
+  async delete(id: FinancialItemId, tx?: TransactionClient): Promise<void> {
+    await (tx ?? db).delete(financialItems).where(eq(financialItems.id, id.toString()));
   }
 
   async countByCategory(categoryId: CategoryId): Promise<number> {
@@ -132,6 +143,7 @@ class DrizzleFinancialItemRepository implements FinancialItemRepository {
       note: row.note,
       occurredOn: row.occurredOn,
       createdAt: row.createdAt,
+      transferId: row.transferId,
     });
   }
 }

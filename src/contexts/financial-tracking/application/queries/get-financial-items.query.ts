@@ -3,6 +3,7 @@
 import type { Money } from "../../../../shared-kernel/domain/money.js";
 import type { FamilyId } from "../../../family-access/domain/value-objects/family-id.js";
 import type { UserId } from "../../../family-access/domain/value-objects/user-id.js";
+import type { FinancialItem } from "../../domain/entities/financial-item.js";
 import type {
   FinancialItemFilters,
   FinancialItemRepository,
@@ -13,6 +14,7 @@ import type { FinancialItemType } from "../../domain/value-objects/financial-ite
 import type { Note } from "../../domain/value-objects/note.js";
 import type { TagId } from "../../domain/value-objects/tag-id.js";
 import type { Title } from "../../domain/value-objects/title.js";
+import type { TransferId } from "../../domain/value-objects/transfer-id.js";
 
 interface GetFinancialItemsInput {
   familyId: FamilyId;
@@ -37,6 +39,7 @@ interface FinancialItemDTO {
   note: Note | null;
   occurredOn: Date;
   createdAt: Date;
+  transferId: TransferId | null;
 }
 
 class GetFinancialItemsQuery {
@@ -53,22 +56,27 @@ class GetFinancialItemsQuery {
 
     const items = await this.financialItemRepository.findByFamilyId(input.familyId, filters);
 
-    return items.map((item) => ({
-      id: item.id,
-      familyId: item.familyId,
-      recordedBy: item.recordedBy,
-      paymentMethodId: item.paymentMethodId,
-      type: item.type,
-      amount: item.amount,
-      categoryId: item.categoryAssignment.categoryId,
-      tagId: item.categoryAssignment.tagId,
-      title: item.title,
-      note: item.note,
-      occurredOn: item.occurredOn.value,
-      createdAt: item.createdAt,
-    }));
+    return items.map(toFinancialItemDTO);
   }
 }
 
+function toFinancialItemDTO(item: FinancialItem): FinancialItemDTO {
+  return {
+    id: item.id,
+    familyId: item.familyId,
+    recordedBy: item.recordedBy,
+    paymentMethodId: item.paymentMethodId,
+    type: item.type,
+    amount: item.amount,
+    categoryId: item.categoryAssignment.categoryId,
+    tagId: item.categoryAssignment.tagId,
+    title: item.title,
+    note: item.note,
+    occurredOn: item.occurredOn.value,
+    createdAt: item.createdAt,
+    transferId: item.transferId,
+  };
+}
+
 export type { FinancialItemDTO };
-export { GetFinancialItemsQuery };
+export { GetFinancialItemsQuery, toFinancialItemDTO };

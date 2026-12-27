@@ -27,10 +27,12 @@ import { GetPaymentMethodsQuery } from "../contexts/financial-tracking/applicati
 import { DrizzleCategoryRepository } from "../contexts/financial-tracking/infrastructure/persistence/drizzle-category.repository.js";
 import { DrizzleFinancialItemRepository } from "../contexts/financial-tracking/infrastructure/persistence/drizzle-financial-item.repository.js";
 import { DrizzlePaymentMethodRepository } from "../contexts/financial-tracking/infrastructure/persistence/drizzle-payment-method.repository.js";
+import { DrizzleTransferRepository } from "../contexts/financial-tracking/infrastructure/persistence/drizzle-transfer.repository.js";
 import { DrizzleUserPaymentMethodPreferenceRepository } from "../contexts/financial-tracking/infrastructure/persistence/drizzle-user-payment-method-preference.repository.js";
 import { InMemoryCategoryRepository } from "../contexts/financial-tracking/infrastructure/persistence/in-memory-category.repository.js";
 import { InMemoryFinancialItemRepository } from "../contexts/financial-tracking/infrastructure/persistence/in-memory-financial-item.repository.js";
 import { InMemoryPaymentMethodRepository } from "../contexts/financial-tracking/infrastructure/persistence/in-memory-payment-method.repository.js";
+import { InMemoryTransferRepository } from "../contexts/financial-tracking/infrastructure/persistence/in-memory-transfer.repository.js";
 import { InMemoryUserPaymentMethodPreferenceRepository } from "../contexts/financial-tracking/infrastructure/persistence/in-memory-user-payment-method-preference.repository.js";
 import { GetUserIdByEmailQuery } from "../contexts/identity/application/queries/get-user-id-by-email.query.js";
 import {
@@ -98,6 +100,9 @@ const paymentMethodRepository = usePostgres
 const preferenceRepository = usePostgres
   ? new DrizzleUserPaymentMethodPreferenceRepository()
   : new InMemoryUserPaymentMethodPreferenceRepository();
+const transferRepository = usePostgres
+  ? new DrizzleTransferRepository()
+  : new InMemoryTransferRepository();
 const categoryPeriodAggregateRepository = usePostgres
   ? new DrizzleCategoryPeriodAggregateRepository()
   : new InMemoryCategoryPeriodAggregateRepository();
@@ -148,6 +153,8 @@ const app = buildApp({
     financialItemRepository,
     paymentMethodRepository,
     preferenceRepository,
+    transferRepository,
+    unitOfWork,
     eventBus,
   },
   reporting: {

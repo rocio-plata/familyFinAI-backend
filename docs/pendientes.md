@@ -139,9 +139,16 @@ Este documento reúne la situación real del repositorio y clasifica cada punto 
 
 - Mantener documentada la decisión actual de permisos: las operaciones sobre movimientos requieren
   membresía, pero no un rol `Owner`; revisar si el producto necesita permisos más granulares.
+- Transferencias entre familias (spec 021 de la app), segunda entrega: última transferencia entre dos
+  familias (BG-06), sugerencias por texto (BG-07) y su confirmación (BG-08).
+- Una sugerencia de IA puede confirmarla o descartarla otro miembro que conozca su id (BG-10).
 
 ### Resuelto
 
+- [x] Transferencias entre familias (BG-01 a BG-05): crear, leer, editar y eliminar las dos partes a la vez,
+  `transfer` en `GET …/items` y protección de las rutas de movimientos. Migración `0018_family_transfers.sql`,
+  que solo añade.
+- [x] Una categoría de otra familia ya no se acepta al crear ni al reclasificar un movimiento (BG-09).
 - [x] Pruebas de integración contra PostgreSQL para los repositorios Drizzle de `Financial Tracking` (categorías, movimientos, medios de pago, preferencias) en `tests/integration/contexts/financial-tracking/`.
 
 ### Medios de pago

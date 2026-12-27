@@ -7,6 +7,7 @@ import { FamilyId } from "../../../family-access/domain/value-objects/family-id.
 import { UserId } from "../../../family-access/domain/value-objects/user-id.js";
 import { CannotReclassifyAcrossTypesError } from "../errors/cannot-reclassify-across-types.error.js";
 import { ItemAmountChanged } from "../events/item-amount-changed.event.js";
+import { ItemDeleted } from "../events/item-deleted.event.js";
 import { ItemOccurredOnChanged } from "../events/item-occurred-on-changed.event.js";
 import { ItemPaymentMethodChanged } from "../events/item-payment-method-changed.event.js";
 import { ItemReclassified } from "../events/item-reclassified.event.js";
@@ -20,6 +21,7 @@ import { PaymentMethodId } from "../value-objects/payment-method-id.js";
 import { TagId } from "../value-objects/tag-id.js";
 import { Title } from "../value-objects/title.js";
 import { TransactionDate } from "../value-objects/transaction-date.js";
+import { TransferId } from "../value-objects/transfer-id.js";
 
 interface CreateFinancialItemProps {
   familyId: FamilyId;
@@ -30,6 +32,8 @@ interface CreateFinancialItemProps {
   title: Title;
   note?: Note;
   occurredOn: TransactionDate;
+  /** Transferencia entre familias de la que es una de las dos partes. */
+  transferId?: TransferId;
 }
 
 interface ReconstituteFinancialItemProps {
@@ -46,6 +50,7 @@ interface ReconstituteFinancialItemProps {
   note: string | null;
   occurredOn: Date;
   createdAt: Date;
+  transferId?: string | null;
 }
 
 class FinancialItem {
@@ -63,6 +68,7 @@ class FinancialItem {
     private _note: Note | null,
     private _occurredOn: TransactionDate,
     private readonly _createdAt: Date,
+    private readonly _transferId: TransferId | null,
   ) {}
 
   get id(): FinancialItemId {
@@ -98,6 +104,9 @@ class FinancialItem {
   get createdAt(): Date {
     return this._createdAt;
   }
+  get transferId(): TransferId | null {
+    return this._transferId;
+  }
 
   static create(props: CreateFinancialItemProps, resolvedType: FinancialItemType): FinancialItem {
     if (!props.amount.isPositive()) throw new InvalidAmountError("debe ser mayor que cero");
@@ -114,6 +123,7 @@ class FinancialItem {
       props.note ?? null,
       props.occurredOn,
       new Date(),
+      props.transferId ?? null,
     );
 
     item.domainEvents.push(
@@ -148,6 +158,7 @@ class FinancialItem {
       props.note === null ? null : Note.of(props.note),
       TransactionDate.of(props.occurredOn),
       props.createdAt,
+      props.transferId ? TransferId.of(props.transferId) : null,
     );
   }
 
@@ -233,6 +244,23 @@ class FinancialItem {
 
   updateNote(newNote: Note | null): void {
     this._note = newNote;
+  }
+
+  /** Registra su eliminación, para que otros contextos reviertan el efecto de `ItemRecorded`. */
+  markAsDeleted(): void {
+    this.domainEvents.push(
+      new ItemDeleted(
+        this.id,
+        this.familyId.toString(),
+        this.categoryAssignment.categoryId,
+        this.categoryAssignment.tagId,
+        this.amount.amount,
+        this.type,
+        this.occurredOn.value,
+        this.amount.currency.toString(),
+        this.paymentMethodId,
+      ),
+    );
   }
 
   pullDomainEvents(): DomainEvent[] {

@@ -15,6 +15,7 @@ import { GetPaymentMethodsQuery } from "../../src/contexts/financial-tracking/ap
 import { DrizzleCategoryRepository } from "../../src/contexts/financial-tracking/infrastructure/persistence/drizzle-category.repository.js";
 import { DrizzleFinancialItemRepository } from "../../src/contexts/financial-tracking/infrastructure/persistence/drizzle-financial-item.repository.js";
 import { DrizzlePaymentMethodRepository } from "../../src/contexts/financial-tracking/infrastructure/persistence/drizzle-payment-method.repository.js";
+import { DrizzleTransferRepository } from "../../src/contexts/financial-tracking/infrastructure/persistence/drizzle-transfer.repository.js";
 import { DrizzleUserPaymentMethodPreferenceRepository } from "../../src/contexts/financial-tracking/infrastructure/persistence/drizzle-user-payment-method-preference.repository.js";
 import { GetUserIdByEmailQuery } from "../../src/contexts/identity/application/queries/get-user-id-by-email.query.js";
 import {
@@ -80,6 +81,8 @@ function buildE2eApp() {
       financialItemRepository,
       paymentMethodRepository,
       preferenceRepository,
+      transferRepository: new DrizzleTransferRepository(),
+      unitOfWork: new DrizzleUnitOfWork(),
       eventBus,
     },
     reporting: {

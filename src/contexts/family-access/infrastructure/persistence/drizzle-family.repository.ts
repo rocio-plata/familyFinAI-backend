@@ -1,6 +1,6 @@
 // src/contexts/family-access/infrastructure/persistence/drizzle-family.repository.ts
 
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { db } from "../../../../platform/db/connection.js";
 import type { TransactionClient } from "../../../../platform/db/unit-of-work.js";
 import type { Family } from "../../domain/entities/family.js";
@@ -69,6 +69,21 @@ class DrizzleFamilyRepository implements FamilyRepository {
       .where(eq(members.familyId, id.toString()));
 
     return this.toDomain(familyRow, memberRows);
+  }
+
+  async findByIds(ids: FamilyId[]): Promise<Family[]> {
+    if (ids.length === 0) return [];
+    const values = ids.map((id) => id.toString());
+    const [familyRows, memberRows] = await Promise.all([
+      db.select().from(families).where(inArray(families.id, values)),
+      db.select().from(members).where(inArray(members.familyId, values)),
+    ]);
+    return familyRows.map((row) =>
+      this.toDomain(
+        row,
+        memberRows.filter((member) => member.familyId === row.id),
+      ),
+    );
   }
 
   async findAllByMemberUserId(userId: UserId, tx?: TransactionClient): Promise<Family[]> {

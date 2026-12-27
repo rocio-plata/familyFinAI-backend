@@ -10,6 +10,7 @@ import type { CategoryId } from "../../domain/value-objects/category-id.js";
 import type { FinancialItemId } from "../../domain/value-objects/financial-item-id.js";
 import type { PaymentMethodId } from "../../domain/value-objects/payment-method-id.js";
 import type { TagId } from "../../domain/value-objects/tag-id.js";
+import type { TransferId } from "../../domain/value-objects/transfer-id.js";
 
 class InMemoryFinancialItemRepository implements FinancialItemRepository {
   private readonly items = new Map<string, FinancialItem>();
@@ -27,6 +28,10 @@ class InMemoryFinancialItemRepository implements FinancialItemRepository {
     filters?: FinancialItemFilters,
   ): Promise<FinancialItem[]> {
     return [...this.items.values()].filter((item) => matchesFilters(item, familyId, filters));
+  }
+
+  async findByTransferId(transferId: TransferId): Promise<FinancialItem[]> {
+    return [...this.items.values()].filter((item) => item.transferId?.equals(transferId));
   }
 
   async existsByFamilyId(familyId: FamilyId): Promise<boolean> {

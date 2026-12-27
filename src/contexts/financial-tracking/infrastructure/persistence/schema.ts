@@ -85,6 +85,25 @@ export const userPaymentMethodPreferences = pgTable(
   }),
 );
 
+export const transfers = pgTable(
+  "transfers",
+  {
+    id: uuid("id").primaryKey(),
+    sourceFamilyId: uuid("source_family_id").notNull(),
+    destinationFamilyId: uuid("destination_family_id").notNull(),
+    createdBy: uuid("created_by").notNull(),
+    // no nulo: las dos partes ya se gestionan por separado y no vuelven a unirse
+    separatedAt: timestamp("separated_at"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => ({
+    sourceFamilyIdIndex: index("transfers_source_family_id_idx").on(table.sourceFamilyId),
+    destinationFamilyIdIndex: index("transfers_destination_family_id_idx").on(
+      table.destinationFamilyId,
+    ),
+  }),
+);
+
 export const financialItems = pgTable(
   "financial_items",
   {
@@ -105,12 +124,18 @@ export const financialItems = pgTable(
     note: text("note"),
     occurredOn: timestamp("occurred_on").notNull(),
     createdAt: timestamp("created_at").notNull().defaultNow(),
+    transferId: uuid("transfer_id").references(() => transfers.id),
   },
   (table) => ({
     familyIdIndex: index("financial_items_family_id_idx").on(table.familyId),
     familyOccurredOnIndex: index("financial_items_family_occurred_on_idx").on(
       table.familyId,
       table.occurredOn,
+    ),
+    // como mucho un gasto y un ingreso por transferencia
+    transferTypeUnique: uniqueIndex("financial_items_transfer_type_unique").on(
+      table.transferId,
+      table.type,
     ),
   }),
 );

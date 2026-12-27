@@ -6,14 +6,14 @@ import type { GetFamilyDefaultCurrencyQuery } from "../../../family-access/appli
 import type { FamilyId } from "../../../family-access/domain/value-objects/family-id.js";
 import type { FinancialItem } from "../../domain/entities/financial-item.js";
 import { FinancialItemNotFoundError } from "../../domain/errors/financial-item-not-found.error.js";
-import { PaymentMethodNotActiveError } from "../../domain/errors/payment-method-not-active.error.js";
-import { PaymentMethodNotFoundError } from "../../domain/errors/payment-method-not-found.error.js";
 import type { FinancialItemRepository } from "../../domain/repositories/financial-item.repository.js";
 import type { PaymentMethodRepository } from "../../domain/repositories/payment-method.repository.js";
+import { PaymentMethodAssignmentService } from "../../domain/services/payment-method-assignment.service.js";
 import type { Note } from "../../domain/value-objects/note.js";
 import type { PaymentMethodId } from "../../domain/value-objects/payment-method-id.js";
 import type { Title } from "../../domain/value-objects/title.js";
 import type { TransactionDate } from "../../domain/value-objects/transaction-date.js";
+import type { TransferPartWriter } from "../transfer-part-writer.js";
 
 interface UpdateFinancialItemInput {
   familyId: FamilyId;
@@ -26,12 +26,17 @@ interface UpdateFinancialItemInput {
 }
 
 class UpdateFinancialItemUseCase {
+  private readonly paymentMethodAssignment: PaymentMethodAssignmentService;
+
   constructor(
     private readonly itemRepository: FinancialItemRepository,
     private readonly eventBus: EventBus,
-    private readonly paymentMethodRepository: PaymentMethodRepository,
+    paymentMethodRepository: PaymentMethodRepository,
+    private readonly transferPartWriter: TransferPartWriter,
     private readonly getFamilyDefaultCurrencyQuery?: GetFamilyDefaultCurrencyQuery,
-  ) {}
+  ) {
+    this.paymentMethodAssignment = new PaymentMethodAssignmentService(paymentMethodRepository);
+  }
 
   async execute(input: UpdateFinancialItemInput): Promise<FinancialItem> {
     // 1. Buscar el item
@@ -44,6 +49,9 @@ class UpdateFinancialItemUseCase {
     if (item.familyId.toString() !== input.familyId.toString()) {
       throw new FinancialItemNotFoundError(input.itemId.toString());
     }
+
+    // una parte de una transferencia aún unida no se cambia por separado
+    await this.transferPartWriter.assertIndependent(item);
 
     if (input.amount !== undefined && this.getFamilyDefaultCurrencyQuery) {
       const familyCurrency = await this.getFamilyDefaultCurrencyQuery.execute({
@@ -58,13 +66,7 @@ class UpdateFinancialItemUseCase {
     }
 
     if (input.paymentMethodId) {
-      const paymentMethod = await this.paymentMethodRepository.findById(input.paymentMethodId);
-      if (!paymentMethod?.familyId.equals(input.familyId)) {
-        throw new PaymentMethodNotFoundError(input.paymentMethodId.toString());
-      }
-      if (paymentMethod.status !== "ACTIVE") {
-        throw new PaymentMethodNotActiveError(input.paymentMethodId.toString());
-      }
+      await this.paymentMethodAssignment.assertUsable(input.familyId, input.paymentMethodId);
       item.changePaymentMethod(input.paymentMethodId);
     }
 
@@ -86,7 +88,7 @@ class UpdateFinancialItemUseCase {
     }
 
     // 4. Persistir
-    await this.itemRepository.save(item);
+    await this.transferPartWriter.write(item, (tx) => this.itemRepository.save(item, tx));
 
     // 5. Publicar eventos
     const events = item.pullDomainEvents();
