@@ -1,6 +1,7 @@
 // src/contexts/ai-assistance/infrastructure/persistence/schema.ts
 import {
   bigint,
+  boolean,
   index,
   integer,
   pgEnum,
@@ -20,6 +21,11 @@ export const suggestionStatusEnum = pgEnum("suggestion_status", [
 ]);
 export const suggestionSourceEnum = pgEnum("suggestion_source", ["TEXT", "RECEIPT"]);
 export const suggestionTypeEnum = pgEnum("suggestion_type", ["EXPENSE", "INCOME"]);
+
+export const suggestionTransferIssueEnum = pgEnum("suggestion_transfer_issue", [
+  "AMBIGUOUS_FAMILY",
+  "OTHER_CURRENCY",
+]);
 
 export const suggestions = pgTable(
   "suggestions",
@@ -42,6 +48,10 @@ export const suggestions = pgTable(
     confidence: real("confidence").notNull(),
     status: suggestionStatusEnum("status").notNull().default("PENDING"),
     confirmedItemId: uuid("confirmed_item_id"),
+    // si es una transferencia, tiene la otra familia o el motivo por el que falta elegirla
+    isTransfer: boolean("is_transfer").notNull().default(false),
+    counterpartFamilyId: uuid("counterpart_family_id"),
+    transferIssue: suggestionTransferIssueEnum("transfer_issue"),
   },
   (table) => ({
     familyStatusIndex: index("suggestions_family_status_idx").on(table.familyId, table.status),

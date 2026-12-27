@@ -36,13 +36,14 @@ function createSuggestion(familyId: FamilyId, requestedBy: UserId): ExpenseSugge
 describe("DiscardSuggestionUseCase", () => {
   test("descarta y persiste una sugerencia pendiente", async () => {
     const familyId = FamilyId.generate();
-    const suggestion = createSuggestion(familyId, UserId.generate());
+    const requestedBy = UserId.generate();
+    const suggestion = createSuggestion(familyId, requestedBy);
     const repository = new InMemorySuggestionRepository();
     await repository.save(suggestion);
     const eventBus = new FakeEventBus();
     const useCase = new DiscardSuggestionUseCase(repository, eventBus);
 
-    await useCase.execute({ familyId, suggestionId: suggestion.id });
+    await useCase.execute({ familyId, requestedBy, suggestionId: suggestion.id });
 
     const persisted = await repository.findById(suggestion.id);
     assert.equal(persisted?.status, "DISCARDED");
@@ -59,6 +60,7 @@ describe("DiscardSuggestionUseCase", () => {
       () =>
         useCase.execute({
           familyId: FamilyId.generate(),
+          requestedBy: UserId.generate(),
           suggestionId: SuggestionId.generate(),
         }),
       SuggestionNotFoundError,
@@ -67,15 +69,35 @@ describe("DiscardSuggestionUseCase", () => {
 
   test("rechaza descartar una sugerencia que ya no está pendiente", async () => {
     const familyId = FamilyId.generate();
-    const suggestion = createSuggestion(familyId, UserId.generate());
+    const requestedBy = UserId.generate();
+    const suggestion = createSuggestion(familyId, requestedBy);
     suggestion.discard();
     const repository = new InMemorySuggestionRepository();
     await repository.save(suggestion);
     const useCase = new DiscardSuggestionUseCase(repository, new FakeEventBus());
 
     await assert.rejects(
-      () => useCase.execute({ familyId, suggestionId: suggestion.id }),
+      () => useCase.execute({ familyId, requestedBy, suggestionId: suggestion.id }),
       SuggestionNotPendingError,
     );
+  });
+
+  test("no descarta la sugerencia de otra persona", async () => {
+    const familyId = FamilyId.generate();
+    const suggestion = createSuggestion(familyId, UserId.generate());
+    const repository = new InMemorySuggestionRepository();
+    await repository.save(suggestion);
+    const useCase = new DiscardSuggestionUseCase(repository, new FakeEventBus());
+
+    await assert.rejects(
+      () =>
+        useCase.execute({
+          familyId,
+          requestedBy: UserId.generate(),
+          suggestionId: suggestion.id,
+        }),
+      SuggestionNotFoundError,
+    );
+    assert.equal(suggestion.status, "PENDING");
   });
 });

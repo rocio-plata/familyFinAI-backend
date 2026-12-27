@@ -12,6 +12,7 @@ import { SuggestionConfirmed } from "../events/suggestion-confirmed.event.js";
 import { SuggestionDiscarded } from "../events/suggestion-discarded.event.js";
 import { SuggestionGenerated } from "../events/suggestion-generated.event.js";
 import { ConfidenceScore } from "../value-objects/confidence-score.js";
+import type { SuggestedTransfer } from "../value-objects/suggested-transfer.js";
 import { SuggestionId } from "../value-objects/suggestion-id.js";
 import { SuggestionStatus } from "../value-objects/suggestion-status.js";
 import type { SuggestionType } from "../value-objects/suggestion-type.js";
@@ -22,6 +23,7 @@ type CreateExpenseSuggestionProps = Omit<SuggestionData, "suggestedTitle"> & {
   rawInput: string;
   confidence: ConfidenceScore;
   suggestedTitle?: string | null;
+  transfer?: SuggestedTransfer | null;
 };
 
 type ReconstituteExpenseSuggestionProps = {
@@ -36,6 +38,7 @@ type ReconstituteExpenseSuggestionProps = {
     suggestedTitle: string | null;
     expiresAt?: Date;
     confirmedItemId?: string | null;
+    transfer?: SuggestedTransfer | null;
   };
 
 class ExpenseSuggestion {
@@ -55,6 +58,7 @@ class ExpenseSuggestion {
     private readonly _confidence: ConfidenceScore,
     private _status: SuggestionStatus,
     private readonly _expiresAt: Date,
+    private readonly _transfer: SuggestedTransfer | null,
     private _confirmedItemId: string | null = null,
   ) {}
 
@@ -99,6 +103,11 @@ class ExpenseSuggestion {
     return this._expiresAt;
   }
 
+  /** Nulo si se sugiere un gasto o ingreso normal. */
+  get transfer(): SuggestedTransfer | null {
+    return this._transfer;
+  }
+
   /** Id del movimiento que creó la confirmación; permite responder un reintento sin duplicarlo. */
   get confirmedItemId(): string | null {
     return this._confirmedItemId;
@@ -120,6 +129,7 @@ class ExpenseSuggestion {
       props.confidence,
       SuggestionStatus.Pending,
       new Date(Date.now() + 24 * 60 * 60 * 1000),
+      props.transfer ?? null,
     );
     suggestion.domainEvents.push(
       new SuggestionGenerated(suggestion.id, suggestion.familyId, "TEXT"),
@@ -142,6 +152,7 @@ class ExpenseSuggestion {
       ConfidenceScore.create(props.confidence),
       props.status,
       props.expiresAt ?? new Date(props.suggestedDate.getTime() + 24 * 60 * 60 * 1000),
+      props.transfer ?? null,
       props.confirmedItemId ?? null,
     );
   }

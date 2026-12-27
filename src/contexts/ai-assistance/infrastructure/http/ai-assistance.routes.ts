@@ -6,18 +6,29 @@ import { Currency } from "../../../../shared-kernel/domain/currency.js";
 import type { Money } from "../../../../shared-kernel/domain/money.js";
 import { FamilyId } from "../../../family-access/domain/value-objects/family-id.js";
 import type { Role } from "../../../family-access/domain/value-objects/role.js";
+import type { GetTransferLinksQuery } from "../../../financial-tracking/application/queries/get-transfer-links.query.js";
+import { CategoryId } from "../../../financial-tracking/domain/value-objects/category-id.js";
 import { Note } from "../../../financial-tracking/domain/value-objects/note.js";
 import { PaymentMethodId } from "../../../financial-tracking/domain/value-objects/payment-method-id.js";
+import { TagId } from "../../../financial-tracking/domain/value-objects/tag-id.js";
 import { TransactionDate } from "../../../financial-tracking/domain/value-objects/transaction-date.js";
+import { TransferDirection } from "../../../financial-tracking/domain/value-objects/transfer-direction.js";
+import { serializeTransfer } from "../../../financial-tracking/infrastructure/http/transfer.dto.js";
 import type { AskFinancialQuestionUseCase } from "../../application/commands/ask-financial-question.usecase.js";
-import type { ConfirmSuggestionUseCase } from "../../application/commands/confirm-suggestion.usecase.js";
+import type {
+  ConfirmationKind,
+  ConfirmSuggestionUseCase,
+  ConfirmTransferInput,
+} from "../../application/commands/confirm-suggestion.usecase.js";
 import type { DiscardSuggestionUseCase } from "../../application/commands/discard-suggestion.usecase.js";
 import type { ParseNaturalLanguageExpenseUseCase } from "../../application/commands/parse-natural-language-expense.usecase.js";
 import type { ScanReceiptUseCase } from "../../application/commands/scan-receipt.usecase.js";
 import type { GetPendingSuggestionsQuery } from "../../application/queries/get-pending-suggestions.query.js";
 import type { AiUsagePolicy } from "../../application/services/ai-usage-policy.js";
 import { AssistantQuestion } from "../../domain/value-objects/assistant-question.js";
+import type { SuggestedTransfer } from "../../domain/value-objects/suggested-transfer.js";
 import { SuggestionId } from "../../domain/value-objects/suggestion-id.js";
+import { SuggestionType } from "../../domain/value-objects/suggestion-type.js";
 
 interface AiAssistanceRoutesDependencies {
   authenticate: preHandlerHookHandler;
@@ -28,8 +39,15 @@ interface AiAssistanceRoutesDependencies {
   discardSuggestionUseCase: DiscardSuggestionUseCase;
   getPendingSuggestionsQuery: GetPendingSuggestionsQuery;
   askFinancialQuestionUseCase: AskFinancialQuestionUseCase;
+  getTransferLinksQuery: GetTransferLinksQuery;
   aiUsagePolicy: AiUsagePolicy | undefined;
 }
+
+type ConfirmTransferBody = {
+  direction: "OUT" | "IN";
+  counterpartFamilyId: string;
+  counterpart: { categoryId: string; tagId?: string | null; paymentMethodId: string };
+};
 
 const familyParams = {
   type: "object",
@@ -107,7 +125,11 @@ function registerAiAssistanceRoutes(
         familyId: FamilyId.of(familyId),
         requestedBy: request.userId,
       });
-      return reply.code(200).send(suggestions.map(serializeSuggestion));
+      return reply
+        .code(200)
+        .send(
+          suggestions.map(({ suggestion, transfer }) => serializeSuggestion(suggestion, transfer)),
+        );
     },
   );
 
@@ -120,19 +142,26 @@ function registerAiAssistanceRoutes(
         body: {
           type: "object",
           required: ["rawText"],
-          properties: { rawText: { type: "string", minLength: 1, maxLength: 500 } },
+          properties: {
+            rawText: { type: "string", minLength: 1, maxLength: 500 },
+            supportsTransfers: { type: "boolean" },
+          },
         },
       },
     },
     async (request, reply) => {
       const { familyId } = request.params as { familyId: string };
-      const { rawText } = request.body as { rawText: string };
+      const { rawText, supportsTransfers } = request.body as {
+        rawText: string;
+        supportsTransfers?: boolean;
+      };
       const suggestion = await deps.parseNaturalLanguageExpenseUseCase.execute({
         familyId: FamilyId.of(familyId),
         requestedBy: request.userId,
         rawText,
+        supportsTransfers: supportsTransfers ?? false,
       });
-      return reply.code(201).send(serializeSuggestion(suggestion));
+      return reply.code(201).send(serializeSuggestion(suggestion, suggestion.transfer));
     },
   );
 
@@ -170,7 +199,7 @@ function registerAiAssistanceRoutes(
           content: buffer,
         },
       });
-      return reply.code(201).send(serializeSuggestion(suggestion));
+      return reply.code(201).send(serializeSuggestion(suggestion, null));
     },
   );
 
@@ -182,6 +211,7 @@ function registerAiAssistanceRoutes(
         params: suggestionParams,
         body: {
           type: "object",
+          dependencies: { transfer: ["paymentMethodId"] },
           properties: {
             amount: { type: "integer", minimum: 1 },
             currency: { type: "string", minLength: 1 },
@@ -191,6 +221,23 @@ function registerAiAssistanceRoutes(
             title: { type: "string", minLength: 1 },
             paymentMethodId: { type: "string", minLength: 1 },
             note: { type: "string" },
+            transfer: {
+              type: "object",
+              required: ["direction", "counterpartFamilyId", "counterpart"],
+              properties: {
+                direction: { type: "string", enum: ["OUT", "IN"] },
+                counterpartFamilyId: { type: "string", minLength: 1 },
+                counterpart: {
+                  type: "object",
+                  required: ["categoryId", "paymentMethodId"],
+                  properties: {
+                    categoryId: { type: "string", minLength: 1 },
+                    tagId: { type: ["string", "null"], minLength: 1 },
+                    paymentMethodId: { type: "string", minLength: 1 },
+                  },
+                },
+              },
+            },
           },
         },
       },
@@ -209,8 +256,9 @@ function registerAiAssistanceRoutes(
         title?: string;
         paymentMethodId?: string;
         note?: string;
+        transfer?: ConfirmTransferBody;
       };
-      const item = await deps.confirmSuggestionUseCase.execute({
+      const { item, transfer } = await deps.confirmSuggestionUseCase.execute({
         familyId: FamilyId.of(familyId),
         requestedBy: request.userId,
         suggestionId: SuggestionId.of(suggestionId),
@@ -224,11 +272,14 @@ function registerAiAssistanceRoutes(
             : { occurredOn: TransactionDate.of(new Date(body.occurredOn)) }),
           ...(body.title === undefined ? {} : { title: body.title }),
         },
-        ...(body.paymentMethodId === undefined
-          ? {}
-          : { paymentMethodId: PaymentMethodId.of(body.paymentMethodId) }),
         ...(body.note === undefined ? {} : { note: Note.of(body.note) }),
+        ...toConfirmationKind(body),
       });
+      if (transfer) {
+        return reply
+          .code(201)
+          .send(await serializeTransfer(deps.getTransferLinksQuery, transfer, request.userId));
+      }
       return reply.code(201).send(serializeFinancialItem(item));
     },
   );
@@ -243,11 +294,36 @@ function registerAiAssistanceRoutes(
       };
       await deps.discardSuggestionUseCase.execute({
         familyId: FamilyId.of(familyId),
+        requestedBy: request.userId,
         suggestionId: SuggestionId.of(suggestionId),
       });
       return reply.code(204).send();
     },
   );
+}
+
+function toConfirmationKind(body: {
+  paymentMethodId?: string;
+  transfer?: ConfirmTransferBody;
+}): ConfirmationKind {
+  if (body.paymentMethodId === undefined) return {};
+  const paymentMethodId = PaymentMethodId.of(body.paymentMethodId);
+  return body.transfer
+    ? { paymentMethodId, transfer: toTransferInput(body.transfer) }
+    : { paymentMethodId };
+}
+
+function toTransferInput(body: ConfirmTransferBody): ConfirmTransferInput {
+  const { categoryId, tagId, paymentMethodId } = body.counterpart;
+  return {
+    direction: body.direction === "OUT" ? TransferDirection.Out : TransferDirection.In,
+    counterpartFamilyId: FamilyId.of(body.counterpartFamilyId),
+    counterpart: {
+      categoryId: CategoryId.of(categoryId),
+      tagId: tagId ? TagId.of(tagId) : null,
+      paymentMethodId: PaymentMethodId.of(paymentMethodId),
+    },
+  };
 }
 
 function isSupportedImage(contentType: string, bytes: Buffer): boolean {
@@ -265,23 +341,26 @@ function isSupportedImage(contentType: string, bytes: Buffer): boolean {
   return false;
 }
 
-function serializeSuggestion(suggestion: {
-  id: { toString(): string };
-  familyId: string;
-  requestedBy: string;
-  status: string;
-  suggestedType: string;
-  suggestedAmount: Money;
-  suggestedCategoryId: string | null;
-  suggestedTagId: string | null;
-  suggestedDate: TransactionDate;
-  confidence: { value: number };
-  expiresAt: Date;
-  suggestedTitle: string | null;
-  rawInput?: string;
-  merchantName?: { toString(): string };
-  receiptImageRef?: { toString(): string };
-}) {
+function serializeSuggestion(
+  suggestion: {
+    id: { toString(): string };
+    familyId: string;
+    requestedBy: string;
+    status: string;
+    suggestedType: string;
+    suggestedAmount: Money;
+    suggestedCategoryId: string | null;
+    suggestedTagId: string | null;
+    suggestedDate: TransactionDate;
+    confidence: { value: number };
+    expiresAt: Date;
+    suggestedTitle: string | null;
+    rawInput?: string;
+    merchantName?: { toString(): string };
+    receiptImageRef?: { toString(): string };
+  },
+  transfer: SuggestedTransfer | null,
+) {
   return {
     id: suggestion.id.toString(),
     familyId: suggestion.familyId,
@@ -296,6 +375,10 @@ function serializeSuggestion(suggestion: {
     title: suggestion.suggestedTitle,
     confidence: suggestion.confidence.value,
     expiresAt: suggestion.expiresAt.toISOString(),
+    transfer: transfer && {
+      direction: suggestion.suggestedType === SuggestionType.Expense ? "OUT" : "IN",
+      ...transfer,
+    },
     ...(suggestion.rawInput === undefined ? {} : { rawInput: suggestion.rawInput }),
     ...(suggestion.merchantName === undefined
       ? {}

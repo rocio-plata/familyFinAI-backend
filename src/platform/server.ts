@@ -102,7 +102,7 @@ const preferenceRepository = usePostgres
   : new InMemoryUserPaymentMethodPreferenceRepository();
 const transferRepository = usePostgres
   ? new DrizzleTransferRepository()
-  : new InMemoryTransferRepository();
+  : new InMemoryTransferRepository(financialItemRepository);
 const categoryPeriodAggregateRepository = usePostgres
   ? new DrizzleCategoryPeriodAggregateRepository()
   : new InMemoryCategoryPeriodAggregateRepository();

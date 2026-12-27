@@ -63,6 +63,19 @@ describe("FakeNaturalLanguageParser", () => {
       UnparseableTextError,
     );
   });
+
+  test("propone una transferencia si el texto nombra otra familia", async () => {
+    const parser = new FakeNaturalLanguageParser();
+    const id = "88888888-8888-4888-8888-888888888888";
+    const withCasa = { ...context, otherFamilies: [{ id, name: "Casa", currency: "CLP" }] };
+
+    const sent = await parser.parse("Pasé 50.000 a casa", withCasa);
+    assert.equal(sent.suggestedType, "EXPENSE");
+    assert.equal(sent.transfer?.counterpartFamilyId, id);
+    const received = await parser.parse("Recibí 50.000 de Casa", withCasa);
+    assert.equal(received.suggestedType, "INCOME");
+    assert.equal((await parser.parse("Gasté 50.000 en casacas", withCasa)).transfer, null);
+  });
 });
 
 describe("FakeReceiptScanner", () => {

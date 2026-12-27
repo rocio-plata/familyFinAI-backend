@@ -175,6 +175,77 @@ describe("Rutas de transferencias", () => {
     });
   });
 
+  describe("GET /families/:familyId/transfers/latest", () => {
+    function latest(
+      direction: string,
+      counterpartFamilyId = scenario.personal.id.toString(),
+      headers: Record<string, string> = ownerAuth,
+    ) {
+      const query = new URLSearchParams({ direction, counterpartFamilyId });
+      return app.inject({ method: "GET", url: `${homeUrl}/transfers/latest?${query}`, headers });
+    }
+
+    test("devuelve la de fecha más reciente y, el mismo día, la última registrada", async () => {
+      const older = payload({ occurredOn: "2026-07-01T12:00:00.000Z", title: "Julio" });
+      const newer = payload({ title: "Agosto" });
+      await post(newer);
+      await post(older);
+      assert.equal((await latest("OUT")).json().id, newer.id);
+
+      const sameDate = payload({ title: "Agosto otra vez" });
+      await new Promise((resolve) => setTimeout(resolve, 2));
+      const created = (await post(sameDate)).json();
+      const response = await latest("OUT");
+      assert.equal(response.statusCode, 200);
+      assert.deepEqual(response.json(), created);
+    });
+
+    test("solo cuenta las del mismo sentido, también vistas desde la otra familia", async () => {
+      const body = payload();
+      await post(body);
+
+      const opposite = await latest("IN");
+      assert.equal(opposite.statusCode, 204);
+      assert.equal(opposite.body, "");
+      const query = new URLSearchParams({
+        direction: "IN",
+        counterpartFamilyId: scenario.home.id.toString(),
+      });
+      const fromPersonal = await app.inject({
+        method: "GET",
+        url: `${personalUrl}/transfers/latest?${query}`,
+        headers: ownerAuth,
+      });
+      assert.equal(fromPersonal.json().id, body.id);
+      assert.equal(fromPersonal.json().own.type, "INCOME");
+    });
+
+    test("no cuenta las de otra persona ni las ya separadas", async () => {
+      const partnerId = UserId.generate();
+      for (const { family } of [scenario.home, scenario.personal]) {
+        family.addMemberFromInvitationData(partnerId, Role.member());
+      }
+      const partnerAuth = { authorization: `Bearer ${await new FakeJwtService().sign(partnerId)}` };
+      const body = payload();
+      await post(body);
+      const partner = await latest("OUT", undefined, partnerAuth);
+      assert.equal(partner.statusCode, 204);
+
+      const transfer = await scenario.transferRepository.findById(TransferId.of(body.id));
+      transfer?.separate(new Date());
+      assert.equal((await latest("OUT")).statusCode, 204);
+    });
+
+    test("exige pertenecer a la otra familia y parámetros válidos", async () => {
+      const foreign = await latest("OUT", undefined, homeMemberAuth);
+      assert.equal(foreign.statusCode, 403);
+      assert.equal(foreign.json().error, "FINANCIAL_TRACKING.COUNTERPART_FAMILY_NOT_ACCESSIBLE");
+      const invalid = await latest("SIDEWAYS");
+      assert.equal(invalid.statusCode, 400);
+      assert.equal(invalid.json().error, "HTTP.INVALID_REQUEST_BODY");
+    });
+  });
+
   describe("PATCH y DELETE /families/:familyId/transfers/:transferId", () => {
     function patch(url: string, body: unknown, headers: Record<string, string> = ownerAuth) {
       return app.inject({ method: "PATCH", url, headers, payload: body as object });

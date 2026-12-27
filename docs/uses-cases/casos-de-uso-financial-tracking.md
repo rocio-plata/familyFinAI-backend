@@ -607,6 +607,16 @@ Elimina las dos partes y la transferencia en una transacción.
 - **Eventos disparados**: un `ItemDeleted` por parte.
 - **Integración HTTP**: `DELETE /families/:familyId/transfers/:transferId`.
 
+### 39. GetLatestTransfer
+
+Devuelve las dos partes de la última transferencia que registró quien consulta entre dos familias en un sentido, para
+proponer los datos de la siguiente; nada si no hay ninguna.
+
+- **Entrada**: `familyId`, `counterpartFamilyId`, `direction` (vista desde `familyId`) y `requestedBy`.
+- **Orden**: por `occurredOn` y, con la misma fecha, por cuándo se registró. Las separadas no cuentan.
+- **Errores posibles**: `CounterpartFamilyNotAccessibleError`.
+- **Integración HTTP**: `GET /families/:familyId/transfers/latest` (`204` si no hay ninguna).
+
 ## Resumen de errores nuevos a definir
 
 | Error | Casos de uso donde aparece | ¿Ya existe? |
@@ -634,7 +644,7 @@ Elimina las dos partes y la transferencia en una transacción.
 | `NoDefaultPaymentMethodSetError` | CreateFinancialItem | ✅ ya definido |
 | `ItemBelongsToTransferError` | UpdateFinancialItem, ReclassifyFinancialItem, DeleteFinancialItem | ✅ ya definido |
 | `TransferNotFoundError`, `TransferNotManageableError` | GetTransfer, UpdateTransfer, DeleteTransfer | ✅ ya definidos |
-| `TransferBetweenSameFamilyError`, `CounterpartFamilyNotAccessibleError`, `TransferAlreadyExistsError` | CreateTransfer | ✅ ya definidos |
+| `TransferBetweenSameFamilyError`, `CounterpartFamilyNotAccessibleError`, `TransferAlreadyExistsError` | CreateTransfer (la segunda, también GetLatestTransfer) | ✅ ya definidos |
 | `TransferCategoryTypeMismatchError`, `TransferSideError` | CreateTransfer, UpdateTransfer | ✅ ya definidos |
 
 ## Pendientes y mejoras futuras

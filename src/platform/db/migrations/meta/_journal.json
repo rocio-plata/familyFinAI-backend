@@ -134,6 +134,13 @@
       "when": 1798335675723,
       "tag": "0018_family_transfers",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798372221942,
+      "tag": "0019_ai_transfer_suggestions",
+      "breakpoints": true
     }
   ]
 }

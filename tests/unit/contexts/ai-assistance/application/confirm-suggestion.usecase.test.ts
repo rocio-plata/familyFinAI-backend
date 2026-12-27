@@ -65,6 +65,10 @@ class FakeCreateFinancialItemUseCase {
   };
 }
 
+const noTransfers = {
+  execute: async (): Promise<never> => assert.fail("no debe usar transferencias"),
+};
+
 function buildUseCase(
   repository: InMemorySuggestionRepository,
   createFinancialItem = new FakeCreateFinancialItemUseCase(),
@@ -77,6 +81,8 @@ function buildUseCase(
     createFinancialItem.lookup,
     historyRepository,
     eventBus,
+    noTransfers,
+    noTransfers,
   );
 }
 
@@ -248,7 +254,7 @@ describe("ConfirmSuggestionUseCase", () => {
     const createFinancialItem = new FakeCreateFinancialItemUseCase();
     const paymentMethodId = PaymentMethodId.generate();
 
-    const item = await buildUseCase(repository, createFinancialItem).execute({
+    const { item } = await buildUseCase(repository, createFinancialItem).execute({
       familyId,
       requestedBy,
       suggestionId: suggestion.id,
@@ -341,9 +347,9 @@ describe("ConfirmSuggestionUseCase", () => {
     const useCase = buildUseCase(repository, createFinancialItem, eventBus);
     const input = { familyId, requestedBy, suggestionId: suggestion.id, edits: {} };
 
-    const first = await useCase.execute(input);
+    const { item: first } = await useCase.execute(input);
     const publishedAfterFirst = eventBus.publishedEvents.length;
-    const retry = await useCase.execute(input);
+    const { item: retry } = await useCase.execute(input);
 
     assert.equal(retry.id.toString(), first.id.toString());
     assert.equal(createFinancialItem.commands.length, 1);
@@ -365,5 +371,22 @@ describe("ConfirmSuggestionUseCase", () => {
     createFinancialItem.items.clear();
 
     await assert.rejects(() => useCase.execute(input), SuggestionNotPendingError);
+  });
+
+  test("no confirma la sugerencia de otra persona, tampoco si ya se confirmó", async () => {
+    const familyId = FamilyId.generate();
+    const requestedBy = UserId.generate();
+    const suggestion = createExpenseSuggestion(familyId, requestedBy);
+    const repository = new InMemorySuggestionRepository();
+    await repository.save(suggestion);
+    const createFinancialItem = new FakeCreateFinancialItemUseCase();
+    const useCase = buildUseCase(repository, createFinancialItem);
+    const input = { familyId, requestedBy, suggestionId: suggestion.id, edits: {} };
+    const stranger = { ...input, requestedBy: UserId.generate() };
+
+    await assert.rejects(() => useCase.execute(stranger), SuggestionNotFoundError);
+    await useCase.execute(input);
+    await assert.rejects(() => useCase.execute(stranger), SuggestionNotFoundError);
+    assert.equal(createFinancialItem.commands.length, 1);
   });
 });

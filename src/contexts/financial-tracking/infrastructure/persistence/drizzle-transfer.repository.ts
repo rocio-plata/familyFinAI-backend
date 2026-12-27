@@ -1,11 +1,14 @@
 // src/contexts/financial-tracking/infrastructure/persistence/drizzle-transfer.repository.ts
-import { eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "../../../../platform/db/connection.js";
 import type { TransactionClient } from "../../../../platform/db/unit-of-work.js";
 import { Transfer } from "../../domain/entities/transfer.js";
-import type { TransferRepository } from "../../domain/repositories/transfer.repository.js";
+import type {
+  LatestTransferCriteria,
+  TransferRepository,
+} from "../../domain/repositories/transfer.repository.js";
 import type { TransferId } from "../../domain/value-objects/transfer-id.js";
-import { transfers } from "./schema.js";
+import { financialItems, transfers } from "./schema.js";
 
 class DrizzleTransferRepository implements TransferRepository {
   async add(transfer: Transfer, tx?: TransactionClient): Promise<boolean> {
@@ -66,6 +69,32 @@ class DrizzleTransferRepository implements TransferRepository {
         ),
       );
     return rows.map((row) => Transfer.reconstitute(row));
+  }
+
+  async findLatest(criteria: LatestTransferCriteria): Promise<Transfer | null> {
+    const sourceFamilyId = criteria.sourceFamilyId.toString();
+    const [row] = await db
+      .select({ transfer: transfers })
+      .from(transfers)
+      .innerJoin(
+        financialItems,
+        and(
+          eq(financialItems.transferId, transfers.id),
+          // las dos partes tienen la misma fecha: basta con la del origen
+          eq(financialItems.familyId, sourceFamilyId),
+        ),
+      )
+      .where(
+        and(
+          eq(transfers.sourceFamilyId, sourceFamilyId),
+          eq(transfers.destinationFamilyId, criteria.destinationFamilyId.toString()),
+          eq(transfers.createdBy, criteria.createdBy.toString()),
+          isNull(transfers.separatedAt),
+        ),
+      )
+      .orderBy(desc(financialItems.occurredOn), desc(transfers.createdAt))
+      .limit(1);
+    return row ? Transfer.reconstitute(row.transfer) : null;
   }
 }
 

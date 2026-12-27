@@ -7,6 +7,7 @@ import type {
   Suggestion,
   SuggestionRepository,
 } from "../../domain/repositories/suggestion.repository.js";
+import type { SuggestedTransfer } from "../../domain/value-objects/suggested-transfer.js";
 import { SuggestionStatus } from "../../domain/value-objects/suggestion-status.js";
 import { SuggestionType } from "../../domain/value-objects/suggestion-type.js";
 import { suggestions } from "./schema.js";
@@ -14,6 +15,7 @@ import { suggestions } from "./schema.js";
 class DrizzleSuggestionRepository implements SuggestionRepository {
   async save(suggestion: Suggestion): Promise<void> {
     const isReceipt = "merchantName" in suggestion;
+    const transfer = isReceipt ? null : suggestion.transfer;
     await db
       .insert(suggestions)
       .values({
@@ -35,6 +37,9 @@ class DrizzleSuggestionRepository implements SuggestionRepository {
         confidence: suggestion.confidence.value,
         status: suggestion.status,
         confirmedItemId: suggestion.confirmedItemId,
+        isTransfer: transfer !== null,
+        counterpartFamilyId: transfer?.counterpartFamilyId ?? null,
+        transferIssue: transfer?.issue ?? null,
       })
       .onConflictDoUpdate({
         target: suggestions.id,
@@ -60,36 +65,7 @@ class DrizzleSuggestionRepository implements SuggestionRepository {
         .limit(1)
     )[0];
     if (!row) return null;
-
-    const base = {
-      id: row.id,
-      familyId: row.familyId,
-      requestedBy: row.requestedBy,
-      suggestedAmount: row.suggestedAmountMinor,
-      currency: row.suggestedCurrency,
-      suggestedCategoryId: row.suggestedCategoryId,
-      suggestedTagId: row.suggestedTagId,
-      suggestedDate: row.suggestedDate,
-      expiresAt: row.expiresAt,
-      suggestedTitle: row.suggestedTitle,
-      confidence: row.confidence,
-      status: toSuggestionStatus(row.status),
-      confirmedItemId: row.confirmedItemId,
-      suggestedType:
-        row.suggestedType === "INCOME" ? SuggestionType.Income : SuggestionType.Expense,
-    };
-
-    if (row.source === "RECEIPT" && row.merchantName && row.receiptImageRef) {
-      return ReceiptSuggestion.reconstitute({
-        ...base,
-        merchantName: row.merchantName,
-        receiptImageRef: row.receiptImageRef,
-      });
-    }
-    if (row.source === "TEXT" && row.rawInput !== null) {
-      return ExpenseSuggestion.reconstitute({ ...base, rawInput: row.rawInput });
-    }
-    return null;
+    return this.toDomainFromRow(row);
   }
 
   async findByFamilyIdAndRequestedBy(familyId: string, requestedBy: string): Promise<Suggestion[]> {
@@ -131,10 +107,21 @@ class DrizzleSuggestionRepository implements SuggestionRepository {
       });
     }
     if (row.source === "TEXT" && row.rawInput !== null) {
-      return ExpenseSuggestion.reconstitute({ ...base, rawInput: row.rawInput });
+      return ExpenseSuggestion.reconstitute({
+        ...base,
+        rawInput: row.rawInput,
+        transfer: toSuggestedTransfer(row),
+      });
     }
     return null;
   }
+}
+
+function toSuggestedTransfer(row: typeof suggestions.$inferSelect): SuggestedTransfer | null {
+  if (!row.isTransfer) return null;
+  return row.counterpartFamilyId
+    ? { counterpartFamilyId: row.counterpartFamilyId, issue: null }
+    : { counterpartFamilyId: null, issue: row.transferIssue ?? "AMBIGUOUS_FAMILY" };
 }
 
 function toSuggestionStatus(status: "PENDING" | "CONFIRMED" | "DISCARDED"): SuggestionStatus {
