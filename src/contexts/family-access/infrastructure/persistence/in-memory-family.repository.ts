@@ -16,6 +16,11 @@ class InMemoryFamilyRepository implements FamilyRepository {
     return this.families.get(id.toString()) ?? null;
   }
 
+  async findByIds(ids: FamilyId[]): Promise<Family[]> {
+    const wanted = new Set(ids.map((id) => id.toString()));
+    return [...this.families.values()].filter((family) => wanted.has(family.id.toString()));
+  }
+
   async findAllByMemberUserId(userId: UserId): Promise<Family[]> {
     return [...this.families.values()].filter((family) => family.findMembership(userId) !== null);
   }

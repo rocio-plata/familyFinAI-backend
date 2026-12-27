@@ -33,9 +33,18 @@ class InvalidPaymentMethodIdError extends DomainError {
   }
 }
 
+class InvalidTransferIdError extends DomainError {
+  readonly code = "FINANCIAL_TRACKING.INVALID_TRANSFER_ID";
+
+  constructor(value: string) {
+    super(`'${value}' no es un TransferId válido`);
+  }
+}
+
 export {
   InvalidCategoryIdError,
   InvalidFinancialItemIdError,
   InvalidPaymentMethodIdError,
   InvalidTagIdError,
+  InvalidTransferIdError,
 };

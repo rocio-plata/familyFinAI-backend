@@ -187,6 +187,29 @@ describe("ReclassifyFinancialItemUseCase", () => {
     );
   });
 
+  test("rechaza una categoría de otra familia sin cambiar el item", async () => {
+    const foreignCategory = Category.create(
+      FamilyId.generate(),
+      FinancialItemType.Expense,
+      CategoryName.of("Ajena"),
+    );
+    categoryRepository.add(foreignCategory);
+
+    await assert.rejects(
+      () =>
+        useCase.execute({
+          familyId,
+          itemId: existingItem.id,
+          newCategoryId: foreignCategory.id,
+          newTagId: null,
+        }),
+      CategoryNotFoundError,
+    );
+
+    const persisted = await itemRepository.findById(existingItem.id);
+    assert.ok(persisted?.categoryAssignment.categoryId.equals(originalCategory.id));
+  });
+
   test("rechaza si la nueva categoría no existe", async () => {
     await assert.rejects(
       () =>

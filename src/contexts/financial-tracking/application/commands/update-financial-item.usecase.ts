@@ -6,10 +6,9 @@ import type { GetFamilyDefaultCurrencyQuery } from "../../../family-access/appli
 import type { FamilyId } from "../../../family-access/domain/value-objects/family-id.js";
 import type { FinancialItem } from "../../domain/entities/financial-item.js";
 import { FinancialItemNotFoundError } from "../../domain/errors/financial-item-not-found.error.js";
-import { PaymentMethodNotActiveError } from "../../domain/errors/payment-method-not-active.error.js";
-import { PaymentMethodNotFoundError } from "../../domain/errors/payment-method-not-found.error.js";
 import type { FinancialItemRepository } from "../../domain/repositories/financial-item.repository.js";
 import type { PaymentMethodRepository } from "../../domain/repositories/payment-method.repository.js";
+import { PaymentMethodAssignmentService } from "../../domain/services/payment-method-assignment.service.js";
 import type { Note } from "../../domain/value-objects/note.js";
 import type { PaymentMethodId } from "../../domain/value-objects/payment-method-id.js";
 import type { Title } from "../../domain/value-objects/title.js";
@@ -26,12 +25,16 @@ interface UpdateFinancialItemInput {
 }
 
 class UpdateFinancialItemUseCase {
+  private readonly paymentMethodAssignment: PaymentMethodAssignmentService;
+
   constructor(
     private readonly itemRepository: FinancialItemRepository,
     private readonly eventBus: EventBus,
-    private readonly paymentMethodRepository: PaymentMethodRepository,
+    paymentMethodRepository: PaymentMethodRepository,
     private readonly getFamilyDefaultCurrencyQuery?: GetFamilyDefaultCurrencyQuery,
-  ) {}
+  ) {
+    this.paymentMethodAssignment = new PaymentMethodAssignmentService(paymentMethodRepository);
+  }
 
   async execute(input: UpdateFinancialItemInput): Promise<FinancialItem> {
     // 1. Buscar el item
@@ -58,13 +61,7 @@ class UpdateFinancialItemUseCase {
     }
 
     if (input.paymentMethodId) {
-      const paymentMethod = await this.paymentMethodRepository.findById(input.paymentMethodId);
-      if (!paymentMethod?.familyId.equals(input.familyId)) {
-        throw new PaymentMethodNotFoundError(input.paymentMethodId.toString());
-      }
-      if (paymentMethod.status !== "ACTIVE") {
-        throw new PaymentMethodNotActiveError(input.paymentMethodId.toString());
-      }
+      await this.paymentMethodAssignment.assertUsable(input.familyId, input.paymentMethodId);
       item.changePaymentMethod(input.paymentMethodId);
     }
 

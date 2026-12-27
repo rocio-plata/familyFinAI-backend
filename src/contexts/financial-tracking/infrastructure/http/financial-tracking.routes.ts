@@ -32,6 +32,7 @@ import type { GetCategoriesQuery } from "../../application/queries/get-categorie
 import type { GetDefaultPaymentMethodQuery } from "../../application/queries/get-default-payment-method.query.js";
 import type { GetFinancialItemsQuery } from "../../application/queries/get-financial-items.query.js";
 import type { GetPaymentMethodsQuery } from "../../application/queries/get-payment-methods.query.js";
+import type { GetTransferLinksQuery } from "../../application/queries/get-transfer-links.query.js";
 import { CategoryColor } from "../../domain/value-objects/category-color.js";
 import { CategoryIcon } from "../../domain/value-objects/category-icon.js";
 import { CategoryId } from "../../domain/value-objects/category-id.js";
@@ -46,6 +47,7 @@ import { TagId } from "../../domain/value-objects/tag-id.js";
 import { TagName } from "../../domain/value-objects/tag-name.js";
 import { Title } from "../../domain/value-objects/title.js";
 import { TransactionDate } from "../../domain/value-objects/transaction-date.js";
+import { serializeFinancialItem } from "./financial-item.dto.js";
 
 interface FinancialTrackingRoutesDependencies {
   authenticate: preHandlerHookHandler;
@@ -64,6 +66,7 @@ interface FinancialTrackingRoutesDependencies {
   deprecateTagUseCase: DeprecateTagUseCase;
   getCategoriesQuery: GetCategoriesQuery;
   getFinancialItemsQuery: GetFinancialItemsQuery;
+  getTransferLinksQuery: GetTransferLinksQuery;
   getPaymentMethodsQuery: GetPaymentMethodsQuery;
   getDefaultPaymentMethodQuery: GetDefaultPaymentMethodQuery;
   updateCategoryUseCase: UpdateCategoryUseCase;
@@ -488,22 +491,11 @@ function registerFinancialTrackingRoutes(
           : {}),
       });
 
-      return reply.code(200).send(
-        items.map((item) => ({
-          id: item.id.toString(),
-          familyId: item.familyId.toString(),
-          recordedBy: item.recordedBy.toString(),
-          paymentMethodId: item.paymentMethodId?.toString() ?? null,
-          type: item.type,
-          amount: toMoneyDto(item.amount),
-          categoryId: item.categoryId.toString(),
-          tagId: item.tagId?.toString() ?? null,
-          title: item.title.toString(),
-          note: item.note?.toString() ?? null,
-          occurredOn: item.occurredOn.toISOString(),
-          createdAt: item.createdAt.toISOString(),
-        })),
-      );
+      const links = await deps.getTransferLinksQuery.execute({ items, viewerId: request.userId });
+
+      return reply
+        .code(200)
+        .send(items.map((item) => serializeFinancialItem(item, links.get(item.id.toString()))));
     },
   );
 

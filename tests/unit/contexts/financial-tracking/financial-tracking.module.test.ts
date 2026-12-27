@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { GetFamilyDefaultCurrencyQuery } from "../../../../src/contexts/family-access/application/queries/get-family-default-currency.query.js";
 import type { GetFamilyMembershipQuery } from "../../../../src/contexts/family-access/application/queries/get-family-membership.query.js";
+import type { GetFamilySummariesQuery } from "../../../../src/contexts/family-access/application/queries/get-family-summaries.query.js";
 import { FamilyCreated } from "../../../../src/contexts/family-access/domain/events/family-created.event.js";
 import { InvitationAccepted } from "../../../../src/contexts/family-access/domain/events/invitation-accepted.event.js";
 import { MemberRemoved } from "../../../../src/contexts/family-access/domain/events/member-removed.event.js";
@@ -11,6 +12,8 @@ import { InvitationId } from "../../../../src/contexts/family-access/domain/valu
 import { Role } from "../../../../src/contexts/family-access/domain/value-objects/role.js";
 import { UserId } from "../../../../src/contexts/family-access/domain/value-objects/user-id.js";
 import { buildFinancialTrackingModule } from "../../../../src/contexts/financial-tracking/financial-tracking.module.js";
+import { InMemoryTransferRepository } from "../../../../src/contexts/financial-tracking/infrastructure/persistence/in-memory-transfer.repository.js";
+import { DirectUnitOfWork } from "../../../../src/platform/db/unit-of-work.js";
 import { FakeEventBus } from "../../shared/doubles/fake-event-bus.js";
 import { InMemoryCategoryRepository } from "./doubles/in-memory-category.repository.js";
 import { InMemoryFinancialItemRepository } from "./doubles/in-memory-financial-item.repository.js";
@@ -28,10 +31,13 @@ function buildModule() {
       financialItemRepository: new InMemoryFinancialItemRepository(),
       paymentMethodRepository,
       preferenceRepository,
+      transferRepository: new InMemoryTransferRepository(),
+      unitOfWork: new DirectUnitOfWork(),
       eventBus,
     },
     {} as GetFamilyMembershipQuery,
     {} as GetFamilyDefaultCurrencyQuery,
+    {} as GetFamilySummariesQuery,
   );
 
   return { eventBus, paymentMethodRepository, preferenceRepository };

@@ -147,6 +147,32 @@ describe("CreateFinancialItemUseCase", () => {
     assert.ok(item.paymentMethodId.equals(explicitPaymentMethod.id));
   });
 
+  test("rechaza una categoría de otra familia sin registrar el movimiento", async () => {
+    const foreignCategory = Category.create(
+      FamilyId.generate(),
+      FinancialItemType.Expense,
+      CategoryName.of("Ajena"),
+    );
+    categoryRepository.add(foreignCategory);
+
+    await assert.rejects(
+      () =>
+        useCase.execute({
+          familyId,
+          recordedBy,
+          categoryId: foreignCategory.id,
+          tagId: null,
+          amount: Money.of(1000, Currency.default()),
+          title: Title.of("Compra"),
+          occurredOn: TransactionDate.of(new Date("2024-01-15")),
+        }),
+      CategoryNotFoundError,
+    );
+
+    assert.equal((await itemRepository.findByFamilyId(familyId)).length, 0);
+    assert.equal(eventBus.publishedEvents.length, 0);
+  });
+
   test("falla si no existe una preferencia predeterminada", async () => {
     const emptyPreferenceRepository = new InMemoryUserPaymentMethodPreferenceRepository();
     const noDefaultUseCase = new CreateFinancialItemUseCase(

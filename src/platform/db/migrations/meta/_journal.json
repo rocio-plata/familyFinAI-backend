@@ -127,6 +127,13 @@
       "when": 1796739292123,
       "tag": "0017_suggestion_confirmed_item",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798335675723,
+      "tag": "0018_family_transfers",
+      "breakpoints": true
     }
   ]
 }

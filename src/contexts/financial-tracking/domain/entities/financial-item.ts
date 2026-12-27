@@ -20,6 +20,7 @@ import { PaymentMethodId } from "../value-objects/payment-method-id.js";
 import { TagId } from "../value-objects/tag-id.js";
 import { Title } from "../value-objects/title.js";
 import { TransactionDate } from "../value-objects/transaction-date.js";
+import { TransferId } from "../value-objects/transfer-id.js";
 
 interface CreateFinancialItemProps {
   familyId: FamilyId;
@@ -30,6 +31,8 @@ interface CreateFinancialItemProps {
   title: Title;
   note?: Note;
   occurredOn: TransactionDate;
+  /** Transferencia entre familias de la que es una de las dos partes. */
+  transferId?: TransferId;
 }
 
 interface ReconstituteFinancialItemProps {
@@ -46,6 +49,7 @@ interface ReconstituteFinancialItemProps {
   note: string | null;
   occurredOn: Date;
   createdAt: Date;
+  transferId?: string | null;
 }
 
 class FinancialItem {
@@ -63,6 +67,7 @@ class FinancialItem {
     private _note: Note | null,
     private _occurredOn: TransactionDate,
     private readonly _createdAt: Date,
+    private readonly _transferId: TransferId | null,
   ) {}
 
   get id(): FinancialItemId {
@@ -98,6 +103,9 @@ class FinancialItem {
   get createdAt(): Date {
     return this._createdAt;
   }
+  get transferId(): TransferId | null {
+    return this._transferId;
+  }
 
   static create(props: CreateFinancialItemProps, resolvedType: FinancialItemType): FinancialItem {
     if (!props.amount.isPositive()) throw new InvalidAmountError("debe ser mayor que cero");
@@ -114,6 +122,7 @@ class FinancialItem {
       props.note ?? null,
       props.occurredOn,
       new Date(),
+      props.transferId ?? null,
     );
 
     item.domainEvents.push(
@@ -148,6 +157,7 @@ class FinancialItem {
       props.note === null ? null : Note.of(props.note),
       TransactionDate.of(props.occurredOn),
       props.createdAt,
+      props.transferId ? TransferId.of(props.transferId) : null,
     );
   }
 
