@@ -3,8 +3,8 @@ import type { EventBus } from "../../../../platform/events/event-bus.js";
 import type { FamilyId } from "../../../family-access/domain/value-objects/family-id.js";
 import type { FinancialItem } from "../../domain/entities/financial-item.js";
 import { FinancialItemNotFoundError } from "../../domain/errors/financial-item-not-found.error.js";
-import { ItemDeleted } from "../../domain/events/item-deleted.event.js";
 import type { FinancialItemRepository } from "../../domain/repositories/financial-item.repository.js";
+import type { TransferPartWriter } from "../transfer-part-writer.js";
 
 interface DeleteFinancialItemInput {
   familyId: FamilyId;
@@ -15,6 +15,7 @@ class DeleteFinancialItemUseCase {
   constructor(
     private readonly itemRepository: FinancialItemRepository,
     private readonly eventBus: EventBus,
+    private readonly transferPartWriter: TransferPartWriter,
   ) {}
 
   async execute(input: DeleteFinancialItemInput): Promise<void> {
@@ -24,23 +25,17 @@ class DeleteFinancialItemUseCase {
       throw new FinancialItemNotFoundError(input.itemId.toString());
     }
 
-    // 2. Eliminar
-    await this.itemRepository.delete(item.id);
+    // 2. Una parte de una transferencia aún unida no se elimina por separado
+    await this.transferPartWriter.assertIndependent(item);
 
-    // 3. Publicar evento para que Budgeting/Reporting reviertan el efecto de ItemRecorded
-    await this.eventBus.publish(
-      new ItemDeleted(
-        item.id,
-        item.familyId.toString(),
-        item.categoryAssignment.categoryId,
-        item.categoryAssignment.tagId,
-        item.amount.amount,
-        item.type,
-        item.occurredOn.value,
-        item.amount.currency.toString(),
-        item.paymentMethodId,
-      ),
-    );
+    // 3. Eliminar
+    await this.transferPartWriter.write(item, (tx) => this.itemRepository.delete(item.id, tx));
+
+    // 4. Publicar evento para que Budgeting/Reporting reviertan el efecto de ItemRecorded
+    item.markAsDeleted();
+    for (const event of item.pullDomainEvents()) {
+      await this.eventBus.publish(event);
+    }
   }
 }
 

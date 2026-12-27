@@ -175,6 +175,105 @@ describe("Rutas de transferencias", () => {
     });
   });
 
+  describe("PATCH y DELETE /families/:familyId/transfers/:transferId", () => {
+    function patch(url: string, body: unknown, headers: Record<string, string> = ownerAuth) {
+      return app.inject({ method: "PATCH", url, headers, payload: body as object });
+    }
+
+    test("edita datos comunes y cada lado en una sola llamada", async () => {
+      const body = payload();
+      await post(body);
+      const { personal } = scenario;
+      const tagId = personal.income.tags[0]?.id.toString();
+
+      const response = await patch(`${homeUrl}/transfers/${body.id}`, {
+        amount: 70000,
+        currency: "CLP",
+        note: null,
+        own: { categoryId: body.own.categoryId, tagId: null },
+        counterpart: { categoryId: body.counterpart.categoryId, tagId },
+      });
+
+      assert.equal(response.statusCode, 200);
+      const { own, counterpart } = response.json();
+      assert.deepEqual(own.amount, { amount: 70000, currency: "CLP" });
+      assert.deepEqual(counterpart.amount, own.amount);
+      assert.equal(own.note, null);
+      assert.equal(own.title, "Arriendo");
+      assert.equal(own.tagId, null);
+      assert.equal(counterpart.tagId, tagId);
+      assert.equal(own.transfer.linked, true);
+    });
+
+    test("rechaza cuerpos vacíos o incompletos", async () => {
+      const body = payload();
+      await post(body);
+      const invalid = [
+        {},
+        { amount: 100 },
+        { currency: "CLP" },
+        { title: "" },
+        { own: {} },
+        { own: { categoryId: body.own.categoryId } },
+        { own: { tagId: null } },
+      ];
+      for (const change of invalid) {
+        const response = await patch(`${homeUrl}/transfers/${body.id}`, change);
+        assert.equal(response.statusCode, 400, JSON.stringify(change));
+        assert.equal(response.json().error, "HTTP.INVALID_REQUEST_BODY");
+      }
+    });
+
+    test("elimina las dos partes", async () => {
+      const body = payload();
+      await post(body);
+      const url = `${personalUrl}/transfers/${body.id}`;
+
+      const response = await app.inject({ method: "DELETE", url, headers: ownerAuth });
+      assert.equal(response.statusCode, 204);
+      for (const family of [homeUrl, personalUrl]) {
+        const items = await app.inject({
+          method: "GET",
+          url: `${family}/items`,
+          headers: ownerAuth,
+        });
+        assert.deepEqual(items.json(), []);
+      }
+      const again = await app.inject({ method: "DELETE", url, headers: ownerAuth });
+      assert.equal(again.statusCode, 404);
+    });
+
+    test("quien está en una sola familia no puede editarla ni eliminarla", async () => {
+      const body = payload();
+      await post(body);
+      const url = `${homeUrl}/transfers/${body.id}`;
+
+      const responses = [
+        await patch(url, { title: "Otro" }, homeMemberAuth),
+        await app.inject({ method: "DELETE", url, headers: homeMemberAuth }),
+      ];
+      for (const response of responses) {
+        assert.equal(response.statusCode, 403);
+        assert.equal(response.json().error, "FINANCIAL_TRACKING.TRANSFER_NOT_MANAGEABLE");
+      }
+    });
+
+    test("las rutas de movimientos no cambian una sola parte", async () => {
+      const { own } = (await post(payload())).json();
+      const url = `${homeUrl}/items/${own.id}`;
+
+      const responses = [
+        await patch(url, { title: "Otro" }),
+        await patch(`${url}/category`, { newCategoryId: own.categoryId }),
+        await app.inject({ method: "DELETE", url, headers: ownerAuth }),
+      ];
+      for (const response of responses) {
+        assert.equal(response.statusCode, 409);
+        assert.equal(response.json().error, "FINANCIAL_TRACKING.ITEM_BELONGS_TO_TRANSFER");
+      }
+    });
+  });
+
   describe("GET /families/:familyId/items", () => {
     test("quien está en una sola familia no recibe el id ni datos de la otra", async () => {
       await post(payload());

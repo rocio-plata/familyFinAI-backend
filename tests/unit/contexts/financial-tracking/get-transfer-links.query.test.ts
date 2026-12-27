@@ -5,8 +5,8 @@ import { GetFamilySummariesQuery } from "../../../../src/contexts/family-access/
 import { FamilyName } from "../../../../src/contexts/family-access/domain/value-objects/family-name.js";
 import { Role } from "../../../../src/contexts/family-access/domain/value-objects/role.js";
 import { UserId } from "../../../../src/contexts/family-access/domain/value-objects/user-id.js";
-import type { TransferParts } from "../../../../src/contexts/financial-tracking/application/commands/create-transfer.usecase.js";
 import { GetTransferLinksQuery } from "../../../../src/contexts/financial-tracking/application/queries/get-transfer-links.query.js";
+import type { TransferParts } from "../../../../src/contexts/financial-tracking/application/transfer-access.js";
 import { Transfer } from "../../../../src/contexts/financial-tracking/domain/entities/transfer.js";
 import { TransferDirection } from "../../../../src/contexts/financial-tracking/domain/value-objects/transfer-direction.js";
 import { TransferId } from "../../../../src/contexts/financial-tracking/domain/value-objects/transfer-id.js";

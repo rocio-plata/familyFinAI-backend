@@ -25,6 +25,7 @@ import { Money } from "../../../../src/shared-kernel/domain/money.js";
 import { FakeEventBus } from "../../shared/doubles/fake-event-bus.js";
 import { InMemoryCategoryRepository } from "./doubles/in-memory-category.repository.js";
 import { InMemoryFinancialItemRepository } from "./doubles/in-memory-financial-item.repository.js";
+import { buildTransferPartWriter } from "./helpers/build-transfer-part-writer.js";
 
 describe("ReclassifyFinancialItemUseCase", () => {
   let useCase: ReclassifyFinancialItemUseCase;
@@ -40,7 +41,12 @@ describe("ReclassifyFinancialItemUseCase", () => {
     itemRepository = new InMemoryFinancialItemRepository();
     categoryRepository = new InMemoryCategoryRepository();
     eventBus = new FakeEventBus();
-    useCase = new ReclassifyFinancialItemUseCase(itemRepository, categoryRepository, eventBus);
+    useCase = new ReclassifyFinancialItemUseCase(
+      itemRepository,
+      categoryRepository,
+      eventBus,
+      buildTransferPartWriter(),
+    );
 
     familyId = FamilyId.generate();
     userId = UserId.generate();

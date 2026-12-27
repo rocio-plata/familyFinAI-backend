@@ -20,6 +20,7 @@ import { InMemoryPaymentMethodRepository } from "../../../../src/contexts/financ
 import { Money } from "../../../../src/shared-kernel/domain/money.js";
 import { FakeEventBus } from "../../shared/doubles/fake-event-bus.js";
 import { InMemoryFinancialItemRepository } from "./doubles/in-memory-financial-item.repository.js";
+import { buildTransferPartWriter } from "./helpers/build-transfer-part-writer.js";
 
 describe("UpdateFinancialItemUseCase", () => {
   let useCase: UpdateFinancialItemUseCase;
@@ -55,7 +56,12 @@ describe("UpdateFinancialItemUseCase", () => {
     existingItem.pullDomainEvents();
 
     itemRepository.save(existingItem);
-    useCase = new UpdateFinancialItemUseCase(itemRepository, eventBus, paymentMethodRepository);
+    useCase = new UpdateFinancialItemUseCase(
+      itemRepository,
+      eventBus,
+      paymentMethodRepository,
+      buildTransferPartWriter(),
+    );
   });
 
   test("actualiza solo el monto", async () => {

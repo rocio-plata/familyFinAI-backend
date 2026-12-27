@@ -33,7 +33,7 @@ class Transfer {
     readonly sourceFamilyId: FamilyId,
     readonly destinationFamilyId: FamilyId,
     readonly createdBy: UserId,
-    private readonly _separatedAt: Date | null,
+    private _separatedAt: Date | null,
     readonly createdAt: Date,
   ) {}
 
@@ -66,6 +66,11 @@ class Transfer {
   /** Cuándo pasaron las dos partes a gestionarse por separado; nulo si no ha ocurrido. */
   get separatedAt(): Date | null {
     return this._separatedAt;
+  }
+
+  /** Las partes pasan a ser independientes para siempre: ya pueden ser distintas entre sí. */
+  separate(at: Date): void {
+    this._separatedAt ??= at;
   }
 
   involves(familyId: FamilyId): boolean {

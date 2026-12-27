@@ -12,8 +12,20 @@ class InMemoryTransferRepository implements TransferRepository {
     return true;
   }
 
+  async save(transfer: Transfer): Promise<void> {
+    this.transfers.set(transfer.id.toString(), transfer);
+  }
+
+  async delete(id: TransferId): Promise<void> {
+    this.transfers.delete(id.toString());
+  }
+
   async findById(id: TransferId): Promise<Transfer | null> {
     return this.transfers.get(id.toString()) ?? null;
+  }
+
+  async findByIdForUpdate(id: TransferId): Promise<Transfer | null> {
+    return this.findById(id);
   }
 
   async findByIds(ids: TransferId[]): Promise<Transfer[]> {

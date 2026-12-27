@@ -172,6 +172,54 @@ describe("Persistencia Drizzle de transferencias (integración)", () => {
     assert.equal((await itemRepository.findByTransferId(transfer.id)).length, 2);
   });
 
+  test("una edición que falla a medias no cambia ninguna parte", { skip }, async () => {
+    const { source, destination, transfer } = await buildTransfer();
+    const expense = buildItem(source, transfer.id);
+    const income = buildItem(destination, transfer.id);
+    await transferRepository.add(transfer);
+    await itemRepository.save(expense);
+    await itemRepository.save(income);
+
+    await assert.rejects(
+      () =>
+        unitOfWork.run(async (tx) => {
+          expense.updateTitle(Title.of("Cambiado"));
+          await itemRepository.save(expense, tx);
+          throw new Error("corte antes de la segunda parte");
+        }),
+      /corte/,
+    );
+
+    for (const part of await itemRepository.findByTransferId(transfer.id)) {
+      assert.equal(part.title.toString(), "Arriendo");
+    }
+  });
+
+  test("editar espera a una eliminación en curso y ya no la encuentra", { skip }, async () => {
+    const { transfer } = await buildTransfer();
+    await transferRepository.add(transfer);
+    let reader: Promise<Transfer | null> | undefined;
+
+    await unitOfWork.run(async (tx) => {
+      assert.ok(await transferRepository.findByIdForUpdate(transfer.id, tx));
+      reader = unitOfWork.run((other) => transferRepository.findByIdForUpdate(transfer.id, other));
+      await transferRepository.delete(transfer.id, tx);
+    });
+
+    assert.equal(await reader, null);
+  });
+
+  test("guarda la separación", { skip }, async () => {
+    const { transfer } = await buildTransfer();
+    await transferRepository.add(transfer);
+    const separatedAt = new Date("2026-08-01T10:00:00.000Z");
+    transfer.separate(separatedAt);
+    await transferRepository.save(transfer);
+
+    const found = await transferRepository.findById(transfer.id);
+    assert.equal(found?.separatedAt?.getTime(), separatedAt.getTime());
+  });
+
   test("un movimiento normal no lleva transferencia", { skip }, async () => {
     const side = await buildSide(FinancialItemType.Expense);
     const item = FinancialItem.create(

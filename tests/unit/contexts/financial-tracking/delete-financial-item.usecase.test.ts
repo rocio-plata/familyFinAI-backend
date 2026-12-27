@@ -15,6 +15,7 @@ import { TransactionDate } from "../../../../src/contexts/financial-tracking/dom
 import { Money } from "../../../../src/shared-kernel/domain/money.js";
 import { FakeEventBus } from "../../shared/doubles/fake-event-bus.js";
 import { InMemoryFinancialItemRepository } from "./doubles/in-memory-financial-item.repository.js";
+import { buildTransferPartWriter } from "./helpers/build-transfer-part-writer.js";
 
 describe("DeleteFinancialItemUseCase", () => {
   let useCase: DeleteFinancialItemUseCase;
@@ -27,7 +28,7 @@ describe("DeleteFinancialItemUseCase", () => {
   beforeEach(() => {
     itemRepository = new InMemoryFinancialItemRepository();
     eventBus = new FakeEventBus();
-    useCase = new DeleteFinancialItemUseCase(itemRepository, eventBus);
+    useCase = new DeleteFinancialItemUseCase(itemRepository, eventBus, buildTransferPartWriter());
 
     familyId = FamilyId.generate();
     userId = UserId.generate();

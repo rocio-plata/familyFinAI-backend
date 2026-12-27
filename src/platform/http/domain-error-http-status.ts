@@ -28,6 +28,7 @@ const PREFIX_RULES: Array<{ prefix: string; status: number }> = [
   { prefix: "AI_ASSISTANCE.INVALID_QUESTION", status: 400 },
   { prefix: "FINANCIAL_TRACKING.COUNTERPART_FAMILY_NOT_ACCESSIBLE", status: 403 },
   { prefix: "FINANCIAL_TRACKING.TRANSFER_NOT_MANAGEABLE", status: 403 },
+  { prefix: "FINANCIAL_TRACKING.ITEM_BELONGS_TO_TRANSFER", status: 409 },
   { prefix: "FINANCIAL_TRACKING.TRANSFER_ALREADY_EXISTS", status: 409 },
   { prefix: "SHARED.CURRENCY_MISMATCH", status: 409 },
   { prefix: "IDENTITY.INVALID_CREDENTIALS", status: 401 },

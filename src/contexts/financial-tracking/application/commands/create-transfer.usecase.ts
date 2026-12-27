@@ -2,8 +2,6 @@
 import type { UnitOfWork } from "../../../../platform/db/unit-of-work.js";
 import type { EventBus } from "../../../../platform/events/event-bus.js";
 import type { Money } from "../../../../shared-kernel/domain/money.js";
-import { CurrencyMismatchError } from "../../../../shared-kernel/errors/currency-mismatch.error.js";
-import { DomainError } from "../../../../shared-kernel/errors/domain-error.js";
 import type {
   FamilySummary,
   GetFamilySummariesQuery,
@@ -15,14 +13,10 @@ import { FinancialItem } from "../../domain/entities/financial-item.js";
 import { Transfer } from "../../domain/entities/transfer.js";
 import { CounterpartFamilyNotAccessibleError } from "../../domain/errors/counterpart-family-not-accessible.error.js";
 import { TransferAlreadyExistsError } from "../../domain/errors/transfer-already-exists.error.js";
-import { TransferCategoryTypeMismatchError } from "../../domain/errors/transfer-category-type-mismatch.error.js";
-import { type TransferSide, TransferSideError } from "../../domain/errors/transfer-side.error.js";
 import type { CategoryRepository } from "../../domain/repositories/category.repository.js";
 import type { FinancialItemRepository } from "../../domain/repositories/financial-item.repository.js";
 import type { PaymentMethodRepository } from "../../domain/repositories/payment-method.repository.js";
 import type { TransferRepository } from "../../domain/repositories/transfer.repository.js";
-import { CategoryAssignmentService } from "../../domain/services/category-assignment.service.js";
-import { PaymentMethodAssignmentService } from "../../domain/services/payment-method-assignment.service.js";
 import type { CategoryId } from "../../domain/value-objects/category-id.js";
 import type { Note } from "../../domain/value-objects/note.js";
 import type { PaymentMethodId } from "../../domain/value-objects/payment-method-id.js";
@@ -35,6 +29,8 @@ import {
   typeForDirection,
 } from "../../domain/value-objects/transfer-direction.js";
 import type { TransferId } from "../../domain/value-objects/transfer-id.js";
+import type { TransferParts } from "../transfer-access.js";
+import { type TransferPartContext, TransferPartValidator } from "../transfer-part-validator.js";
 
 /** Lo que cada familia elige para su parte. */
 type TransferPartInput = {
@@ -59,22 +55,8 @@ type CreateTransferInput = {
   counterpart: TransferPartInput;
 };
 
-type TransferParts = {
-  transfer: Transfer;
-  own: FinancialItem;
-  counterpart: FinancialItem;
-};
-
-type SideContext = {
-  side: TransferSide;
-  family: FamilySummary;
-  direction: TransferDirection;
-  part: TransferPartInput;
-};
-
 class CreateTransferUseCase {
-  private readonly categoryAssignment: CategoryAssignmentService;
-  private readonly paymentMethodAssignment: PaymentMethodAssignmentService;
+  private readonly validator: TransferPartValidator;
 
   constructor(
     private readonly transferRepository: TransferRepository,
@@ -85,8 +67,7 @@ class CreateTransferUseCase {
     private readonly unitOfWork: UnitOfWork,
     private readonly eventBus: EventBus,
   ) {
-    this.categoryAssignment = new CategoryAssignmentService(categoryRepository);
-    this.paymentMethodAssignment = new PaymentMethodAssignmentService(paymentMethodRepository);
+    this.validator = new TransferPartValidator(categoryRepository, paymentMethodRepository);
   }
 
   async execute(input: CreateTransferInput): Promise<TransferParts> {
@@ -102,18 +83,20 @@ class CreateTransferUseCase {
     // antes de validar el resto: un reintento debe funcionar aunque algo se haya archivado después
     if (await this.transferRepository.findById(input.id)) return this.replay(input);
 
-    const own = await this.buildPart(input, {
-      side: "OWN",
-      family: ownFamily,
-      direction: input.direction,
-      part: input.own,
-    });
-    const counterpart = await this.buildPart(input, {
-      side: "COUNTERPART",
-      family: counterpartFamily,
-      direction: oppositeDirection(input.direction),
-      part: input.counterpart,
-    });
+    const own = await this.buildPart(
+      input,
+      { side: "OWN", family: ownFamily, direction: input.direction },
+      input.own,
+    );
+    const counterpart = await this.buildPart(
+      input,
+      {
+        side: "COUNTERPART",
+        family: counterpartFamily,
+        direction: oppositeDirection(input.direction),
+      },
+      input.counterpart,
+    );
 
     const added = await this.unitOfWork.run(async (tx) => {
       if (!(await this.transferRepository.add(transfer, tx))) return false;
@@ -146,31 +129,16 @@ class CreateTransferUseCase {
 
   private async buildPart(
     input: CreateTransferInput,
-    { side, family, direction, part }: SideContext,
+    context: TransferPartContext,
+    part: TransferPartInput,
   ): Promise<FinancialItem> {
-    const expectedType = typeForDirection(direction);
-    const category = await this.onSide(side, async () => {
-      if (!family.defaultCurrency.equals(input.amount.currency)) {
-        throw new CurrencyMismatchError(
-          family.defaultCurrency.toString(),
-          input.amount.currency.toString(),
-        );
-      }
-      const resolved = await this.categoryAssignment.resolve(
-        family.familyId,
-        part.categoryId,
-        part.tagId,
-      );
-      if (resolved.type !== expectedType) {
-        throw new TransferCategoryTypeMismatchError(part.categoryId.toString(), expectedType);
-      }
-      await this.paymentMethodAssignment.assertUsable(family.familyId, part.paymentMethodId);
-      return resolved.assignment;
-    });
+    await this.validator.assertCurrency(context, input.amount);
+    const category = await this.validator.resolveCategory(context, part);
+    await this.validator.assertPaymentMethod(context, part.paymentMethodId);
 
     return FinancialItem.create(
       {
-        familyId: family.familyId,
+        familyId: context.family.familyId,
         recordedBy: input.requestedBy,
         paymentMethodId: part.paymentMethodId,
         amount: input.amount,
@@ -180,17 +148,8 @@ class CreateTransferUseCase {
         transferId: input.id,
         ...(input.note ? { note: input.note } : {}),
       },
-      expectedType,
+      typeForDirection(context.direction),
     );
-  }
-
-  private async onSide<T>(side: TransferSide, work: () => Promise<T>): Promise<T> {
-    try {
-      return await work();
-    } catch (error) {
-      if (error instanceof DomainError) throw new TransferSideError(side, error);
-      throw error;
-    }
   }
 
   /** Devuelve la transferencia ya registrada con ese id solo si es exactamente la misma. */

@@ -54,7 +54,8 @@ Corrige uno o más campos editables de un movimiento ya registrado: monto, fecha
   1. Se busca el `FinancialItem`, validando que pertenezca a la familia.
   2. Por cada campo presente en la entrada, se valida como su Value Object correspondiente (`Money`, `TransactionDate`, `Title`, `Note`) y se aplica con el método de la entidad que corresponda (`updateAmount`, `updateOccurredOn`, `updateTitle`, `updateNote`).
   3. Se persiste.
-- **Errores posibles**: `FinancialItemNotFoundError`, `InvalidMoneyError`, `FutureTransactionDateError`, `InvalidTitleError`, `InvalidNoteError`.
+- **Errores posibles**: `FinancialItemNotFoundError`, `ItemBelongsToTransferError`, `InvalidMoneyError`, `FutureTransactionDateError`, `InvalidTitleError`, `InvalidNoteError`.
+- **Parte de una transferencia**: si las dos partes siguen unidas se rechaza con `ItemBelongsToTransferError`; si ya nadie pertenece a las dos familias se permite y las separa para siempre (ver 35–38).
 - **Eventos disparados**: `ItemAmountChanged` (solo si `amount` fue parte de la entrada) y `ItemOccurredOnChanged` (solo si `occurredOn` cambia respecto de la fecha guardada; `Reporting` traslada el movimiento al mes nuevo). Los cambios de título/nota no disparan evento propio hoy — a confirmar si algún contexto necesitaría reaccionar a ellos (ver pendientes).
 - **Nota de diseño**: este caso de uso **no acepta** `categoryId`/`tagId`. Para cambiar la categoría de un movimiento, el frontend debe invocar `ReclassifyFinancialItem` por separado (dos llamadas si el usuario edita ambos tipos de campo a la vez). El command/DTO de entrada debe tiparse de forma estricta (sin campos opcionales de categoría) para que enviar esos campos por error sea rechazado por TypeScript o por el esquema de validación HTTP, en vez de ignorarse en silencio.
 
@@ -72,7 +73,8 @@ Cambia la categoría y/o tag de un movimiento.
   2. Se valida la nueva categoría/tag (mismas reglas que en `CreateFinancialItem`, pasos 2–4).
   3. Se invoca `item.reclassify(newCategoryAssignment, newCategory.type)` — la entidad valida que `newCategory.type` coincida con el tipo actual del item antes de aplicar el cambio.
   4. Se persiste.
-- **Errores posibles**: `FinancialItemNotFoundError`, `CategoryNotFoundError`, `CategoryNotActiveError`, `TagNotFoundError`, `TagNotActiveError`, `TagDoesNotBelongToCategoryError`, `CannotReclassifyAcrossTypesError`.
+- **Errores posibles**: `FinancialItemNotFoundError`, `ItemBelongsToTransferError`, `CategoryNotFoundError`, `CategoryNotActiveError`, `TagNotFoundError`, `TagNotActiveError`, `TagDoesNotBelongToCategoryError`, `CannotReclassifyAcrossTypesError`.
+- **Parte de una transferencia**: si las dos partes siguen unidas se rechaza con `ItemBelongsToTransferError`; si ya nadie pertenece a las dos familias se permite y las separa para siempre (ver 35–38).
 - **Eventos disparados**: `ItemReclassified`.
 - **Nota de diseño (reajuste tipo-categoría)**: no se puede reclasificar un item hacia una categoría de tipo distinto (mover un gasto a una categoría de ingreso) — cambiaría el tipo del item de forma implícita. Se rechaza con `CannotReclassifyAcrossTypesError`.
 
@@ -88,7 +90,8 @@ Elimina un movimiento.
 - **Flujo principal**:
   1. Se busca el `FinancialItem`.
   2. Se elimina vía `FinancialItemRepository.delete()` (o se marca eliminado, según estrategia de persistencia a definir).
-- **Errores posibles**: `FinancialItemNotFoundError`.
+- **Errores posibles**: `FinancialItemNotFoundError`, `ItemBelongsToTransferError`.
+- **Parte de una transferencia**: si las dos partes siguen unidas se rechaza con `ItemBelongsToTransferError`; si ya nadie pertenece a las dos familias se permite y las separa para siempre (ver 35–38).
 - **Eventos disparados**: `ItemDeleted`.
 - **Nota de impacto cruzado**: `Budgeting` y `Reporting` deben "revertir" el efecto que tuvo `ItemRecorded` sobre sus read models (`Budgeting` ya no acumula gasto).
 
@@ -265,7 +268,7 @@ Lista y filtra los movimientos financieros de la familia — corresponde a la "C
 - **Entrada**: `familyId`, y filtros opcionales: `period` (rango de fechas), `categoryId`, `tagId`, `type` (Expense/Income).
 - **Flujo principal**:
   1. Se consulta `FinancialItemRepository` con los filtros dados.
-  2. Se devuelve la lista mapeada a DTO.
+  2. Se devuelve la lista mapeada a DTO. La ruta añade `transfer` a cada movimiento con `GetTransferLinksQuery`, que resuelve transferencias y familias por lotes (una consulta de cada una).
 - **Errores posibles**: ninguno propio (una familia sin movimientos devuelve lista vacía).
 
 ---
@@ -547,6 +550,62 @@ Inversa de `DeprecatePaymentMethod`: devuelve a `Active` un medio de pago archiv
 - **Integración HTTP**: implementada en `/families/:familyId/payment-methods/:paymentMethodId/reactivate`
   (BG-02 de la spec 006 de la app).
 
+## Transfer
+
+Una transferencia mueve dinero entre dos familias de una misma persona (spec 021 de la app). El agregado
+`Transfer` guarda las dos familias, quién la registró y si sus partes se separaron; cada parte es un
+`FinancialItem` normal de su familia (gasto en el origen, ingreso en el destino) con `transferId`.
+
+**Unida o separada**: las partes están unidas mientras alguien pertenezca a las dos familias y no se haya
+cambiado una por separado. Unidas, solo se cambian con estos casos de uso. Si ya nadie pertenece a las dos,
+`UpdateFinancialItem`, `ReclassifyFinancialItem` y `DeleteFinancialItem` funcionan sobre cada parte, y el
+primero fija `separatedAt` en la misma transacción (`TransferPartWriter`). La separación es definitiva.
+
+### 35. CreateTransfer
+
+- **Actor**: quien pertenece a las dos familias, con cualquier rol.
+- **Entrada**: `id` (lo genera el cliente), `familyId`, `counterpartFamilyId`, `direction` (vista desde
+  `familyId`), `requestedBy`, `amount`, `title`, `note`, `occurredOn` y, por cada lado, `categoryId`, `tagId`
+  y `paymentMethodId`.
+- **Flujo principal**:
+  1. Se comprueba que las familias sean distintas y que la persona pertenezca a las dos.
+  2. Si el `id` ya existe con el mismo contenido y la misma persona, se devuelve la existente.
+  3. Se valida cada lado: moneda de su familia, categoría y etiqueta activas de esa familia y del tipo que
+     corresponde, y medio de pago activo de esa familia.
+  4. Se guardan la transferencia y las dos partes en una transacción.
+- **Errores posibles**: `TransferBetweenSameFamilyError`, `CounterpartFamilyNotAccessibleError`,
+  `TransferAlreadyExistsError` y, con el lado en `details.side` (`TransferSideError`), `CurrencyMismatchError`,
+  `TransferCategoryTypeMismatchError` y los de categoría, etiqueta y medio de pago.
+- **Eventos disparados**: un `ItemRecorded` por parte, después de la transacción.
+- **Integración HTTP**: `POST /families/:familyId/transfers`.
+
+### 36. GetTransfer
+
+Devuelve las dos partes. Exige que la transferencia sea de la familia de la ruta, que siga unida y que quien
+consulta pertenezca a las dos familias, igual que los casos 37 y 38.
+
+- **Errores posibles**: `TransferNotFoundError`, `TransferNotManageableError`.
+- **Integración HTTP**: `GET /families/:familyId/transfers/:transferId`.
+
+### 37. UpdateTransfer
+
+- **Entrada**: datos comunes opcionales (`amount`, `title`, `note`, `occurredOn`), que cambian en las dos partes,
+  y por cada lado categoría con etiqueta y/o medio de pago, que cambian solo la suya.
+- **Flujo principal**: se valida solo lo que cambia, así que lo archivado que no se toca se conserva; en una
+  transacción se bloquea la transferencia, se comprueba que nadie la eliminó ni la separó, y se guardan las dos
+  partes. Familias, sentido y quién la registró no cambian.
+- **Errores posibles**: los del caso 36 y los de cada lado del caso 35.
+- **Eventos disparados**: los de `UpdateFinancialItem` y `ReclassifyFinancialItem` por cada parte cambiada.
+- **Integración HTTP**: `PATCH /families/:familyId/transfers/:transferId`.
+
+### 38. DeleteTransfer
+
+Elimina las dos partes y la transferencia en una transacción.
+
+- **Errores posibles**: los del caso 36.
+- **Eventos disparados**: un `ItemDeleted` por parte.
+- **Integración HTTP**: `DELETE /families/:familyId/transfers/:transferId`.
+
 ## Resumen de errores nuevos a definir
 
 | Error | Casos de uso donde aparece | ¿Ya existe? |
@@ -572,6 +631,10 @@ Inversa de `DeprecatePaymentMethod`: devuelve a `Active` un medio de pago archiv
 | `PaymentMethodHasAssociatedItemsError` | DeletePaymentMethod | ✅ ya definido |
 | `PaymentMethodIsSomeonesDefaultError` | DeprecatePaymentMethod, DeletePaymentMethod | ✅ ya definido |
 | `NoDefaultPaymentMethodSetError` | CreateFinancialItem | ✅ ya definido |
+| `ItemBelongsToTransferError` | UpdateFinancialItem, ReclassifyFinancialItem, DeleteFinancialItem | ✅ ya definido |
+| `TransferNotFoundError`, `TransferNotManageableError` | GetTransfer, UpdateTransfer, DeleteTransfer | ✅ ya definidos |
+| `TransferBetweenSameFamilyError`, `CounterpartFamilyNotAccessibleError`, `TransferAlreadyExistsError` | CreateTransfer | ✅ ya definidos |
+| `TransferCategoryTypeMismatchError`, `TransferSideError` | CreateTransfer, UpdateTransfer | ✅ ya definidos |
 
 ## Pendientes y mejoras futuras
 

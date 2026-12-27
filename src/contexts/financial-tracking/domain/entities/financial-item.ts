@@ -7,6 +7,7 @@ import { FamilyId } from "../../../family-access/domain/value-objects/family-id.
 import { UserId } from "../../../family-access/domain/value-objects/user-id.js";
 import { CannotReclassifyAcrossTypesError } from "../errors/cannot-reclassify-across-types.error.js";
 import { ItemAmountChanged } from "../events/item-amount-changed.event.js";
+import { ItemDeleted } from "../events/item-deleted.event.js";
 import { ItemOccurredOnChanged } from "../events/item-occurred-on-changed.event.js";
 import { ItemPaymentMethodChanged } from "../events/item-payment-method-changed.event.js";
 import { ItemReclassified } from "../events/item-reclassified.event.js";
@@ -243,6 +244,23 @@ class FinancialItem {
 
   updateNote(newNote: Note | null): void {
     this._note = newNote;
+  }
+
+  /** Registra su eliminación, para que otros contextos reviertan el efecto de `ItemRecorded`. */
+  markAsDeleted(): void {
+    this.domainEvents.push(
+      new ItemDeleted(
+        this.id,
+        this.familyId.toString(),
+        this.categoryAssignment.categoryId,
+        this.categoryAssignment.tagId,
+        this.amount.amount,
+        this.type,
+        this.occurredOn.value,
+        this.amount.currency.toString(),
+        this.paymentMethodId,
+      ),
+    );
   }
 
   pullDomainEvents(): DomainEvent[] {

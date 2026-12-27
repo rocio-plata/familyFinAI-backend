@@ -7,11 +7,16 @@ import type { UserId } from "../../../family-access/domain/value-objects/user-id
 import type {
   CreateTransferUseCase,
   TransferPartInput,
-  TransferParts,
 } from "../../application/commands/create-transfer.usecase.js";
+import type { DeleteTransferUseCase } from "../../application/commands/delete-transfer.usecase.js";
+import type {
+  TransferPartChange,
+  UpdateTransferUseCase,
+} from "../../application/commands/update-transfer.usecase.js";
 import { toFinancialItemDTO } from "../../application/queries/get-financial-items.query.js";
 import type { GetTransferQuery } from "../../application/queries/get-transfer.query.js";
 import type { GetTransferLinksQuery } from "../../application/queries/get-transfer-links.query.js";
+import type { TransferParts } from "../../application/transfer-access.js";
 import { CategoryId } from "../../domain/value-objects/category-id.js";
 import { Note } from "../../domain/value-objects/note.js";
 import { PaymentMethodId } from "../../domain/value-objects/payment-method-id.js";
@@ -26,6 +31,8 @@ type TransferRoutesDependencies = {
   authenticate: preHandlerHookHandler;
   requireFamilyMembership: () => preHandlerHookHandler;
   createTransferUseCase: CreateTransferUseCase;
+  updateTransferUseCase: UpdateTransferUseCase;
+  deleteTransferUseCase: DeleteTransferUseCase;
   getTransferQuery: GetTransferQuery;
   getTransferLinksQuery: GetTransferLinksQuery;
 };
@@ -43,6 +50,29 @@ const partSchema = {
     categoryId: { type: "string", minLength: 1 },
     tagId: { type: ["string", "null"], minLength: 1 },
     paymentMethodId: { type: "string", minLength: 1 },
+  },
+};
+
+type TransferPartChangeBody = {
+  categoryId?: string;
+  tagId?: string | null;
+  paymentMethodId?: string;
+};
+
+const partChangeSchema = {
+  type: "object",
+  minProperties: 1,
+  // la categoría y su etiqueta se cambian juntas; `tagId: null` la deja sin etiqueta
+  dependencies: { categoryId: ["tagId"], tagId: ["categoryId"] },
+  properties: partSchema.properties,
+};
+
+const transferParamsSchema = {
+  type: "object",
+  required: ["familyId", "transferId"],
+  properties: {
+    familyId: { type: "string", minLength: 1 },
+    transferId: { type: "string", minLength: 1 },
   },
 };
 
@@ -125,14 +155,7 @@ function registerTransferRoutes(app: FastifyInstance, deps: TransferRoutesDepend
     {
       preHandler: [deps.authenticate, deps.requireFamilyMembership()],
       schema: {
-        params: {
-          type: "object",
-          required: ["familyId", "transferId"],
-          properties: {
-            familyId: { type: "string", minLength: 1 },
-            transferId: { type: "string", minLength: 1 },
-          },
-        },
+        params: transferParamsSchema,
       },
     },
     async (request, reply) => {
@@ -146,6 +169,94 @@ function registerTransferRoutes(app: FastifyInstance, deps: TransferRoutesDepend
       return reply.code(200).send(await serializeTransfer(deps, parts, request.userId));
     },
   );
+
+  app.patch(
+    "/families/:familyId/transfers/:transferId",
+    {
+      preHandler: [deps.authenticate, deps.requireFamilyMembership()],
+      schema: {
+        params: transferParamsSchema,
+        body: {
+          type: "object",
+          minProperties: 1,
+          dependencies: { amount: ["currency"], currency: ["amount"] },
+          properties: {
+            amount: { type: "integer", minimum: 1 },
+            currency: { type: "string", minLength: 1 },
+            title: { type: "string", minLength: 1 },
+            note: { type: ["string", "null"] },
+            occurredOn: {
+              type: "string",
+              oneOf: [{ format: "date-time" }, { format: "date" }],
+            },
+            own: partChangeSchema,
+            counterpart: partChangeSchema,
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      const { familyId, transferId } = request.params as { familyId: string; transferId: string };
+      const { amount, currency, title, note, occurredOn, own, counterpart } = request.body as {
+        amount?: number;
+        currency?: string;
+        title?: string;
+        note?: string | null;
+        occurredOn?: string;
+        own?: TransferPartChangeBody;
+        counterpart?: TransferPartChangeBody;
+      };
+      const parts = await deps.updateTransferUseCase.execute({
+        familyId: FamilyId.of(familyId),
+        transferId: TransferId.of(transferId),
+        requestedBy: request.userId,
+        ...(amount === undefined || currency === undefined
+          ? {}
+          : { amount: Money.of(amount, Currency.of(currency)) }),
+        ...(title === undefined ? {} : { title: Title.of(title) }),
+        ...(note === undefined ? {} : { note: note ? Note.of(note) : null }),
+        ...(occurredOn === undefined
+          ? {}
+          : { occurredOn: TransactionDate.of(new Date(occurredOn)) }),
+        ...(own ? { own: toPartChange(own) } : {}),
+        ...(counterpart ? { counterpart: toPartChange(counterpart) } : {}),
+      });
+
+      return reply.code(200).send(await serializeTransfer(deps, parts, request.userId));
+    },
+  );
+
+  app.delete(
+    "/families/:familyId/transfers/:transferId",
+    {
+      preHandler: [deps.authenticate, deps.requireFamilyMembership()],
+      schema: { params: transferParamsSchema },
+    },
+    async (request, reply) => {
+      const { familyId, transferId } = request.params as { familyId: string; transferId: string };
+      await deps.deleteTransferUseCase.execute({
+        familyId: FamilyId.of(familyId),
+        transferId: TransferId.of(transferId),
+        requestedBy: request.userId,
+      });
+
+      return reply.code(204).send();
+    },
+  );
+}
+
+function toPartChange(part: TransferPartChangeBody): TransferPartChange {
+  return {
+    ...(part.categoryId
+      ? {
+          category: {
+            categoryId: CategoryId.of(part.categoryId),
+            tagId: part.tagId ? TagId.of(part.tagId) : null,
+          },
+        }
+      : {}),
+    ...(part.paymentMethodId ? { paymentMethodId: PaymentMethodId.of(part.paymentMethodId) } : {}),
+  };
 }
 
 function toPartInput(part: TransferPartBody): TransferPartInput {

@@ -25,12 +25,32 @@ class DrizzleTransferRepository implements TransferRepository {
     return inserted.length > 0;
   }
 
+  async save(transfer: Transfer, tx?: TransactionClient): Promise<void> {
+    await (tx ?? db)
+      .update(transfers)
+      .set({ separatedAt: transfer.separatedAt })
+      .where(eq(transfers.id, transfer.id.toString()));
+  }
+
+  async delete(id: TransferId, tx?: TransactionClient): Promise<void> {
+    await (tx ?? db).delete(transfers).where(eq(transfers.id, id.toString()));
+  }
+
   async findById(id: TransferId, tx?: TransactionClient): Promise<Transfer | null> {
     const [row] = await (tx ?? db)
       .select()
       .from(transfers)
       .where(eq(transfers.id, id.toString()))
       .limit(1);
+    return row ? Transfer.reconstitute(row) : null;
+  }
+
+  async findByIdForUpdate(id: TransferId, tx?: TransactionClient): Promise<Transfer | null> {
+    const [row] = await (tx ?? db)
+      .select()
+      .from(transfers)
+      .where(eq(transfers.id, id.toString()))
+      .for("update");
     return row ? Transfer.reconstitute(row) : null;
   }
 

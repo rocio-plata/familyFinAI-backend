@@ -13,6 +13,7 @@ import type { Note } from "../../domain/value-objects/note.js";
 import type { PaymentMethodId } from "../../domain/value-objects/payment-method-id.js";
 import type { Title } from "../../domain/value-objects/title.js";
 import type { TransactionDate } from "../../domain/value-objects/transaction-date.js";
+import type { TransferPartWriter } from "../transfer-part-writer.js";
 
 interface UpdateFinancialItemInput {
   familyId: FamilyId;
@@ -31,6 +32,7 @@ class UpdateFinancialItemUseCase {
     private readonly itemRepository: FinancialItemRepository,
     private readonly eventBus: EventBus,
     paymentMethodRepository: PaymentMethodRepository,
+    private readonly transferPartWriter: TransferPartWriter,
     private readonly getFamilyDefaultCurrencyQuery?: GetFamilyDefaultCurrencyQuery,
   ) {
     this.paymentMethodAssignment = new PaymentMethodAssignmentService(paymentMethodRepository);
@@ -47,6 +49,9 @@ class UpdateFinancialItemUseCase {
     if (item.familyId.toString() !== input.familyId.toString()) {
       throw new FinancialItemNotFoundError(input.itemId.toString());
     }
+
+    // una parte de una transferencia aún unida no se cambia por separado
+    await this.transferPartWriter.assertIndependent(item);
 
     if (input.amount !== undefined && this.getFamilyDefaultCurrencyQuery) {
       const familyCurrency = await this.getFamilyDefaultCurrencyQuery.execute({
@@ -83,7 +88,7 @@ class UpdateFinancialItemUseCase {
     }
 
     // 4. Persistir
-    await this.itemRepository.save(item);
+    await this.transferPartWriter.write(item, (tx) => this.itemRepository.save(item, tx));
 
     // 5. Publicar eventos
     const events = item.pullDomainEvents();

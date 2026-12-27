@@ -19,6 +19,7 @@ import { DeleteCategoryUseCase } from "./application/commands/delete-category.us
 import { DeleteFinancialItemUseCase } from "./application/commands/delete-financial-item.usecase.js";
 import { DeletePaymentMethodUseCase } from "./application/commands/delete-payment-method.usecase.js";
 import { DeleteTagUseCase } from "./application/commands/delete-tag.usecase.js";
+import { DeleteTransferUseCase } from "./application/commands/delete-transfer.usecase.js";
 import { DeprecateCategoryUseCase } from "./application/commands/deprecate-category.usecase.js";
 import { DeprecatePaymentMethodUseCase } from "./application/commands/deprecate-payment-method.usecase.js";
 import { DeprecateTagUseCase } from "./application/commands/deprecate-tag.usecase.js";
@@ -34,6 +35,7 @@ import { SetDefaultPaymentMethodUseCase } from "./application/commands/set-defau
 import { SetInitialPaymentMethodPreferenceUseCase } from "./application/commands/set-initial-payment-method-preference.usecase.js";
 import { UpdateCategoryUseCase } from "./application/commands/update-category.usecase.js";
 import { UpdateFinancialItemUseCase } from "./application/commands/update-financial-item.usecase.js";
+import { UpdateTransferUseCase } from "./application/commands/update-transfer.usecase.js";
 import { CreateDefaultCategoriesOnFamilyCreatedEventHandler } from "./application/event-handlers/create-default-categories-on-family-created.event-handler.js";
 import { OnFamilyCreatedHandler } from "./application/event-handlers/on-family-created.handler.js";
 import { OnInvitationAcceptedHandler } from "./application/event-handlers/on-invitation-accepted.handler.js";
@@ -45,6 +47,7 @@ import { GetFinancialItemsQuery } from "./application/queries/get-financial-item
 import { GetPaymentMethodsQuery } from "./application/queries/get-payment-methods.query.js";
 import { GetTransferQuery } from "./application/queries/get-transfer.query.js";
 import { GetTransferLinksQuery } from "./application/queries/get-transfer-links.query.js";
+import { TransferPartWriter } from "./application/transfer-part-writer.js";
 import type { CategoryRepository } from "./domain/repositories/category.repository.js";
 import type { FinancialItemRepository } from "./domain/repositories/financial-item.repository.js";
 import type { PaymentMethodRepository } from "./domain/repositories/payment-method.repository.js";
@@ -79,6 +82,7 @@ interface FinancialTrackingModule {
     deleteCategory: DeleteCategoryUseCase;
     deleteFinancialItem: DeleteFinancialItemUseCase;
     deleteTag: DeleteTagUseCase;
+    deleteTransfer: DeleteTransferUseCase;
     deprecateCategory: DeprecateCategoryUseCase;
     deprecateTag: DeprecateTagUseCase;
     getCategories: GetCategoriesQuery;
@@ -96,6 +100,7 @@ interface FinancialTrackingModule {
     reorderCategories: ReorderCategoriesUseCase;
     reorderCategoryTags: ReorderCategoryTagsUseCase;
     updateFinancialItem: UpdateFinancialItemUseCase;
+    updateTransfer: UpdateTransferUseCase;
     renamePaymentMethod: RenamePaymentMethodUseCase;
     setDefaultPaymentMethod: SetDefaultPaymentMethodUseCase;
   };
@@ -108,6 +113,11 @@ function buildFinancialTrackingModule(
   getFamilyDefaultCurrencyQuery: GetFamilyDefaultCurrencyQuery,
   getFamilySummariesQuery: GetFamilySummariesQuery,
 ): FinancialTrackingModule {
+  const transferPartWriter = new TransferPartWriter(
+    deps.transferRepository,
+    getFamilySummariesQuery,
+    deps.unitOfWork,
+  );
   const useCases = {
     addTagToCategory: new AddTagToCategoryUseCase(deps.categoryRepository, deps.eventBus),
     createCategory: new CreateCategoryUseCase(
@@ -160,6 +170,23 @@ function buildFinancialTrackingModule(
     deleteFinancialItem: new DeleteFinancialItemUseCase(
       deps.financialItemRepository,
       deps.eventBus,
+      transferPartWriter,
+    ),
+    deleteTransfer: new DeleteTransferUseCase(
+      deps.transferRepository,
+      deps.financialItemRepository,
+      getFamilySummariesQuery,
+      deps.unitOfWork,
+      deps.eventBus,
+    ),
+    updateTransfer: new UpdateTransferUseCase(
+      deps.transferRepository,
+      deps.financialItemRepository,
+      deps.categoryRepository,
+      deps.paymentMethodRepository,
+      getFamilySummariesQuery,
+      deps.unitOfWork,
+      deps.eventBus,
     ),
     deleteTag: new DeleteTagUseCase(
       deps.categoryRepository,
@@ -196,6 +223,7 @@ function buildFinancialTrackingModule(
       deps.financialItemRepository,
       deps.categoryRepository,
       deps.eventBus,
+      transferPartWriter,
     ),
     reactivateCategory: new ReactivateCategoryUseCase(
       deps.categoryRepository,
@@ -216,6 +244,7 @@ function buildFinancialTrackingModule(
       deps.financialItemRepository,
       deps.eventBus,
       deps.paymentMethodRepository,
+      transferPartWriter,
       getFamilyDefaultCurrencyQuery,
     ),
     renamePaymentMethod: new RenamePaymentMethodUseCase(
@@ -299,6 +328,8 @@ function buildFinancialTrackingModule(
         authenticate,
         requireFamilyMembership: () => requireFamilyMembership(getFamilyMembershipQuery),
         createTransferUseCase: useCases.createTransfer,
+        updateTransferUseCase: useCases.updateTransfer,
+        deleteTransferUseCase: useCases.deleteTransfer,
         getTransferQuery: useCases.getTransfer,
         getTransferLinksQuery: useCases.getTransferLinks,
       });
