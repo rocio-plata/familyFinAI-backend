@@ -13,6 +13,7 @@ const SUFFIX_RULES: Array<{ suffix: string; status: number }> = [
 ];
 
 const PREFIX_RULES: Array<{ prefix: string; status: number }> = [
+  { prefix: "HTTP.TOO_MANY_REQUESTS", status: 429 },
   { prefix: "AI_ASSISTANCE.USAGE_LIMIT_EXCEEDED", status: 429 },
   { prefix: "AI_ASSISTANCE.PROVIDER_UNAVAILABLE", status: 503 },
   { prefix: "AUTH.MISSING_TOKEN", status: 401 },

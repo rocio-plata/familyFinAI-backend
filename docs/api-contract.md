@@ -46,6 +46,11 @@ Todas las respuestas de error (`4xx` y `5xx`) retornan una carga útil JSON con 
 - **Errores de autenticación (HTTP 401)**: `AUTH.MISSING_TOKEN` o `AUTH.INVALID_TOKEN`.
 - **Errores de autorización (HTTP 403)**: `FAMILY.NOT_A_MEMBER` o `FAMILY.INSUFFICIENT_ROLE`.
 - **Errores de dominio (`DomainError`)**: Códigos con prefijo o sufijo semántico (e.g. `CATEGORY_NOT_FOUND`, `DUPLICATE_CATEGORY_NAME`, `IDENTITY.INVALID_CREDENTIALS`).
+- **Demasiadas peticiones (HTTP 429)**: `HTTP.TOO_MANY_REQUESTS`, con cabecera `Retry-After` y
+  `details.retryAfterSeconds`. Límites por origen: 300 peticiones por minuto en cualquier ruta; 5 registros
+  por hora (app y web suman); y 5 contraseñas incorrectas cada 15 minutos por correo (entrar) o usuario
+  (cambiar contraseña), y 30 cada 15 minutos sumando todas las cuentas. Superados estos dos, se rechaza
+  aunque la contraseña sea correcta.
 - **Errores inesperados (HTTP 500)**: `{ "error": "INTERNAL.UNEXPECTED_ERROR", "message": "Something went wrong" }`.
 
 ---
@@ -1704,6 +1709,7 @@ Descarta una sugerencia sin persistirla en el registro financiero.
 | `IDENTITY.INVALID_CREDENTIALS` | 401 | Credenciales de login o contraseña actual erróneas. | Mostrar mensaje de credenciales incorrectas. |
 | `AUTH.INVALID_REFRESH_TOKEN` | 401 | El refresh token expiró o no existe. | Forzar redirección al login. |
 | `AUTH.POSSIBLE_TOKEN_THEFT` | 401 | Se reusó un refresh token ya utilizado. | Redirigir a login alertando sobre sesión cerrada por seguridad. |
+| `HTTP.TOO_MANY_REQUESTS` | 429 | Se superó un límite de peticiones. | "Demasiados intentos. Espera un momento." |
 | `FAMILY_ACCESS.INVALID_FAMILY_NAME` | 400 | Nombre de familia vacío o mayor a 60 caracteres. | Validar tamaño en input. |
 | `FAMILY_ACCESS.INVALID_FAMILY_ORDER` | 400 | La lista de IDs para reordenar no coincide con las familias del usuario. | Refrescar listado antes de enviar reordenamiento. |
 | `FAMILY_ACCESS.ALREADY_MEMBER` | 409 | El email invitado ya pertenece a la familia. | Alertar que el usuario ya es miembro. |
