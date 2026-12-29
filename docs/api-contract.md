@@ -51,6 +51,10 @@ Todas las respuestas de error (`4xx` y `5xx`) retornan una carga útil JSON con 
   por hora (app y web suman); y 5 contraseñas incorrectas cada 15 minutos por correo (entrar) o usuario
   (cambiar contraseña), y 30 cada 15 minutos sumando todas las cuentas. Superados estos dos, se rechaza
   aunque la contraseña sea correcta.
+- **Longitudes máximas**: correo 255; contraseña nueva 128; contraseña al entrar o actual 1024; cualquier
+  otro texto sin un máximo propio, 1000. Superarlas responde `400 HTTP.INVALID_REQUEST_BODY`.
+- **Contraseñas comunes**: al registrarse o cambiar la contraseña, una muy usada responde
+  `400 IDENTITY.WEAK_PASSWORD`. No afecta a las ya creadas.
 - **Errores inesperados (HTTP 500)**: `{ "error": "INTERNAL.UNEXPECTED_ERROR", "message": "Something went wrong" }`.
 
 ---

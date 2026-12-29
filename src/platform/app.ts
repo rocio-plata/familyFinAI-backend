@@ -31,6 +31,7 @@ import { authenticate } from "./auth/authenticate.middleware.js";
 import type { JwtSigner } from "./auth/jwt-signer.js";
 import { registerWebSessionRoutes } from "./auth/web-session.routes.js";
 import { registerErrorHandler } from "./http/error-handler.js";
+import { registerInputLimits } from "./http/input-limits.js";
 import { registerLocalSwaggerRoutes } from "./http/local-swagger.js";
 import { type RateLimits, registerRateLimits } from "./http/rate-limits.js";
 import { RegisterUserWithPersonalFamilyWorkflow } from "./workflows/register-user-with-personal-family.workflow.js";
@@ -67,6 +68,7 @@ function buildApp(dependencies: AppDependencies): FastifyInstance {
 
   registerErrorHandler(app);
   registerLocalSwaggerRoutes(app);
+  registerInputLimits(app);
   if (dependencies.rateLimits) registerRateLimits(app, dependencies.rateLimits);
 
   const familyAccessModule = buildFamilyAccessModule(dependencies.familyAccess);

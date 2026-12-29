@@ -141,6 +141,13 @@
       "when": 1798372221942,
       "tag": "0019_ai_transfer_suggestions",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798579930207,
+      "tag": "0020_hash_refresh_tokens",
+      "breakpoints": true
     }
   ]
 }
