@@ -25,7 +25,7 @@ class RegisterUserUseCase {
     private readonly userRepository: UserRepository,
     private readonly tokenService: TokenService,
     private readonly eventBus: EventBus,
-    private readonly hashPassword: (plainText: string) => string,
+    private readonly hashPassword: (plainText: string) => Promise<string>,
   ) {}
 
   async execute(command: RegisterUserCommand): Promise<RegisterUserResult> {
@@ -36,7 +36,7 @@ class RegisterUserUseCase {
       throw new EmailAlreadyRegisteredError(email.toString());
     }
 
-    const passwordHash = PasswordHash.fromPlainText(command.password, this.hashPassword);
+    const passwordHash = await PasswordHash.fromPlainText(command.password, this.hashPassword);
     const displayName = DisplayName.of(command.displayName);
 
     const user = User.register(email, passwordHash, displayName);

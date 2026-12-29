@@ -14,8 +14,8 @@ interface ChangePasswordCommand {
 class ChangePasswordUseCase {
   constructor(
     private readonly userRepository: UserRepository,
-    private readonly hashPassword: (plainText: string) => string,
-    private readonly verifyPassword: (plainText: string, storedHash: string) => boolean,
+    private readonly hashPassword: (plainText: string) => Promise<string>,
+    private readonly verifyPassword: (plainText: string, storedHash: string) => Promise<boolean>,
   ) {}
 
   async execute(command: ChangePasswordCommand): Promise<void> {
@@ -24,11 +24,14 @@ class ChangePasswordUseCase {
       throw new UserNotFoundError(command.userId.toString());
     }
 
-    if (!user.verifyPassword(command.currentPassword, this.verifyPassword)) {
+    if (!(await user.verifyPassword(command.currentPassword, this.verifyPassword))) {
       throw new InvalidCredentialsError();
     }
 
-    const newPasswordHash = PasswordHash.fromPlainText(command.newPassword, this.hashPassword);
+    const newPasswordHash = await PasswordHash.fromPlainText(
+      command.newPassword,
+      this.hashPassword,
+    );
     user.changePassword(newPasswordHash);
 
     await this.userRepository.save(user);

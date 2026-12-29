@@ -13,8 +13,9 @@ import { EmailAddress } from "../../../../src/shared-kernel/domain/email-address
 import { InMemoryUserRepository } from "./doubles/in-memory-user.repository.js";
 
 // hash/verify determinísticos: "hashed:<texto>" — suficiente para probar que el use case delega en las funciones recibidas
-const fakeHash = (plainText: string) => `hashed:${plainText}`;
-const fakeVerify = (plainText: string, storedHash: string) => storedHash === `hashed:${plainText}`;
+const fakeHash = async (plainText: string) => `hashed:${plainText}`;
+const fakeVerify = async (plainText: string, storedHash: string) =>
+  storedHash === `hashed:${plainText}`;
 
 describe("ChangePasswordUseCase", () => {
   let userRepository: InMemoryUserRepository;
@@ -42,7 +43,7 @@ describe("ChangePasswordUseCase", () => {
     });
 
     const persisted = await userRepository.findById(user.id);
-    assert.ok(persisted?.verifyPassword("nuevacontraseña", fakeVerify));
+    assert.ok(await persisted?.verifyPassword("nuevacontraseña", fakeVerify));
   });
 
   test("rechaza si el usuario no existe", async () => {
@@ -91,6 +92,6 @@ describe("ChangePasswordUseCase", () => {
     );
 
     const persisted = await userRepository.findById(user.id);
-    assert.ok(persisted?.verifyPassword("supersecreta", fakeVerify));
+    assert.ok(await persisted?.verifyPassword("supersecreta", fakeVerify));
   });
 });

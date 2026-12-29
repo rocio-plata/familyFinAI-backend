@@ -13,8 +13,8 @@ interface IdentityModuleDependencies {
   userRepository: UserRepository;
   tokenService: TokenService;
   eventBus: EventBus;
-  hashPassword: (plainText: string) => string;
-  verifyPassword: (plainText: string, storedHash: string) => boolean;
+  hashPassword: (plainText: string) => Promise<string>;
+  verifyPassword: (plainText: string, storedHash: string) => Promise<boolean>;
 }
 
 interface IdentityModule {

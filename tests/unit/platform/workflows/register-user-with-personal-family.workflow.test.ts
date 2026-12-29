@@ -11,7 +11,7 @@ import { FakeEventBus } from "../../shared/doubles/fake-event-bus.js";
 import { FakeJwtService } from "../auth/doubles/fake-jwt-service.js";
 import { InMemoryRefreshTokenRepository } from "../auth/doubles/in-memory-refresh-token.repository.js";
 
-const fakeHash = (plainText: string) => `hashed:${plainText}`;
+const fakeHash = async (plainText: string) => `hashed:${plainText}`;
 
 describe("RegisterUserWithPersonalFamilyWorkflow", () => {
   let userRepository: InMemoryUserRepository;

@@ -2,6 +2,7 @@
 
 import rateLimit from "@fastify/rate-limit";
 import type { FastifyInstance, FastifyRequest, RouteOptions } from "fastify";
+import { accountOf } from "./account-key.js";
 import { AttemptLimiter, type Limit } from "./attempt-limiter.js";
 import { clientKey } from "./client-ip.js";
 import { TooManyRequestsError } from "./errors/too-many-requests.error.js";
@@ -26,13 +27,6 @@ const PASSWORD_ROUTES = ["POST /auth/login", "POST /auth/web/login", "PATCH /me/
 
 function originOf(request: FastifyRequest): string {
   return clientKey(request.headers, request.ip);
-}
-
-// al entrar aún no hay usuario: se identifica por el correo que se intenta
-function accountOf(request: FastifyRequest): string {
-  const body = request.body as { email?: unknown } | null | undefined;
-  if (typeof body?.email === "string") return body.email.trim().toLowerCase();
-  return request.userId?.toString() ?? "";
 }
 
 // se añade detrás de los preHandler de la ruta: la autenticación ya se ha comprobado

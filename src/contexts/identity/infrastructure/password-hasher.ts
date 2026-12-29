@@ -1,19 +1,23 @@
 // /src/contexts/identity/infrastructure/password-hasher.ts
-import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { randomBytes, scrypt, timingSafeEqual } from "node:crypto";
+import { promisify } from "node:util";
 
 const KEY_LENGTH = 64;
 
-function hashPassword(plainText: string): string {
+// asíncrono: scrypt es caro a propósito y en modo síncrono detendría todas las demás peticiones
+const derive = promisify<string, string, number, Buffer>(scrypt);
+
+async function hashPassword(plainText: string): Promise<string> {
   const salt = randomBytes(16).toString("hex");
-  const hash = scryptSync(plainText, salt, KEY_LENGTH).toString("hex");
-  return `${salt}:${hash}`;
+  const hash = await derive(plainText, salt, KEY_LENGTH);
+  return `${salt}:${hash.toString("hex")}`;
 }
 
-function verifyPassword(plainText: string, storedHash: string): boolean {
+async function verifyPassword(plainText: string, storedHash: string): Promise<boolean> {
   const [salt, hash] = storedHash.split(":");
   if (!salt || !hash) return false;
-  const candidateHash = scryptSync(plainText, salt, KEY_LENGTH).toString("hex");
-  return timingSafeEqual(Buffer.from(hash, "hex"), Buffer.from(candidateHash, "hex"));
+  const candidate = await derive(plainText, salt, KEY_LENGTH);
+  return timingSafeEqual(Buffer.from(hash, "hex"), candidate);
 }
 
 export { hashPassword, verifyPassword };

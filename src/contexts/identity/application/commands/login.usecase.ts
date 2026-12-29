@@ -19,7 +19,7 @@ class LoginUseCase {
   constructor(
     private readonly userRepository: UserRepository,
     private readonly tokenService: TokenService,
-    private readonly verifyPassword: (plainText: string, storedHash: string) => boolean,
+    private readonly verifyPassword: (plainText: string, storedHash: string) => Promise<boolean>,
   ) {}
 
   async execute(command: LoginCommand): Promise<LoginResult> {
@@ -27,7 +27,7 @@ class LoginUseCase {
     const user = await this.userRepository.findByEmail(email);
 
     // mensaje genérico deliberado: no distingue si falló el email o la contraseña
-    if (!user?.verifyPassword(command.password, this.verifyPassword)) {
+    if (!user || !(await user.verifyPassword(command.password, this.verifyPassword))) {
       throw new InvalidCredentialsError();
     }
 

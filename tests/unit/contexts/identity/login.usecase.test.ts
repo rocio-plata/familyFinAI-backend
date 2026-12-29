@@ -13,7 +13,8 @@ import { InMemoryRefreshTokenRepository } from "../../platform/auth/doubles/in-m
 import { InMemoryUserRepository } from "./doubles/in-memory-user.repository.js";
 
 // simula la verificación real: solo "supersecreta" coincide con el hash almacenado "hashed:supersecreta"
-const fakeVerify = (plainText: string, storedHash: string) => storedHash === `hashed:${plainText}`;
+const fakeVerify = async (plainText: string, storedHash: string) =>
+  storedHash === `hashed:${plainText}`;
 
 describe("LoginUseCase", () => {
   let userRepository: InMemoryUserRepository;
