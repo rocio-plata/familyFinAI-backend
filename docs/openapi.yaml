@@ -120,6 +120,138 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
 
+  /auth/web/register:
+    post:
+      tags: [Auth]
+      summary: Registra un usuario y deja la renovacion en una cookie
+      operationId: webRegister
+      parameters:
+        - $ref: '#/components/parameters/WebClientHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password, displayName, remember]
+              properties:
+                email:
+                  type: string
+                password:
+                  type: string
+                displayName:
+                  type: string
+                remember:
+                  type: boolean
+      responses:
+        '201':
+          description: Usuario registrado; envia Set-Cookie __Host-ff_refresh
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [userId, email, displayName, accessToken, defaultFamilyId]
+                properties:
+                  userId:
+                    type: string
+                  email:
+                    type: string
+                  displayName:
+                    type: string
+                  accessToken:
+                    type: string
+                  defaultFamilyId:
+                    type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '403':
+          description: Falta la cabecera X-FamilyFin-Web
+
+  /auth/web/login:
+    post:
+      tags: [Auth]
+      summary: Inicia sesion en la web
+      operationId: webLogin
+      parameters:
+        - $ref: '#/components/parameters/WebClientHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password, remember]
+              properties:
+                email:
+                  type: string
+                password:
+                  type: string
+                remember:
+                  type: boolean
+      responses:
+        '200':
+          description: Sesion iniciada; envia Set-Cookie __Host-ff_refresh
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [userId, email, displayName, accessToken]
+                properties:
+                  userId:
+                    type: string
+                  email:
+                    type: string
+                  displayName:
+                    type: string
+                  accessToken:
+                    type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Falta la cabecera X-FamilyFin-Web
+
+  /auth/web/refresh:
+    post:
+      tags: [Auth]
+      summary: Rota la cookie y devuelve un access token
+      operationId: webRefresh
+      parameters:
+        - $ref: '#/components/parameters/WebClientHeader'
+      responses:
+        '200':
+          description: Sesion renovada; rota la cookie
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [userId, accessToken]
+                properties:
+                  userId:
+                    type: string
+                  accessToken:
+                    type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Falta la cabecera X-FamilyFin-Web
+
+  /auth/web/logout:
+    post:
+      tags: [Auth]
+      summary: Cierra solo la sesion de este navegador
+      operationId: webLogout
+      parameters:
+        - $ref: '#/components/parameters/WebClientHeader'
+      responses:
+        '204':
+          description: Sesion cerrada; borra la cookie
+        '403':
+          description: Falta la cabecera X-FamilyFin-Web
+
   /me/profile:
     get:
       tags: [Identity]
@@ -1543,6 +1675,13 @@ components:
       scheme: bearer
       bearerFormat: JWT
   parameters:
+    WebClientHeader:
+      name: X-FamilyFin-Web
+      in: header
+      required: true
+      schema:
+        type: string
+        enum: ['1']
     FamilyId: { name: familyId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
     InvitationId: { name: invitationId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
     MemberId: { name: memberId, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }

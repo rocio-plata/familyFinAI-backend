@@ -59,6 +59,7 @@ Todas las respuestas de error (`4xx` y `5xx`) retornan una carga útil JSON con 
   ```
 - **Refresh Token**: Token opaco (UUID) almacenado en servidor.
   - `register` y `login` emiten el refresh token; se renueva con `POST /auth/refresh` y `POST /auth/logout` revoca todos los del usuario.
+  - La web usa las rutas `/auth/web/*`, con el refresh token en una cookie y un cierre de sesión solo del navegador.
   - **Rotación estricta**: cada refresco invalida el token actual y emite un nuevo par de tokens (`accessToken` y `refreshToken`).
   - **Detección de reuso / posible robo**: si se presenta un refresh token ya revocado o usado previamente, se invalidan de inmediato todas las sesiones del usuario y responde `401 Unauthorized` con código `AUTH.POSSIBLE_TOKEN_THEFT`.
 
@@ -185,6 +186,28 @@ Renueva el par de tokens de autenticación mediante el refresh token.
 Revoca todos los refresh tokens activos del usuario autenticado, cerrando todas sus sesiones abiertas.
 - **Autenticación**: Bearer Token.
 - **Respuesta `204 No Content`**
+
+---
+
+#### Sesión web: `POST /auth/web/{register,login,refresh,logout}`
+Rutas exclusivas de la web. La app móvil sigue usando las anteriores, que no cambian.
+
+- **Cabecera obligatoria**: `X-FamilyFin-Web: 1`. Sin ella, `403` `AUTH.WEB_CLIENT_REQUIRED` (otro origen no puede
+  enviarla sin CORS; protege de peticiones falsificadas). Las respuestas llevan `Cache-Control: no-store`.
+- **Cookie de renovación**: `__Host-ff_refresh`, `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/`, sin `Domain`. El
+  refresh token no aparece en el cuerpo. Con `remember: true` dura 30 días desde la última renovación; con `false` es
+  de sesión (se borra al cerrar el navegador). La elección se conserva al rotar.
+- La web las consume desde su propio dominio, mediante una reescritura `/api/*`; el backend no habilita CORS.
+
+| Ruta | Body | Respuesta | Errores |
+|---|---|---|---|
+| `/auth/web/register` | `email`, `password`, `displayName`, `remember` (boolean) | `201` `userId`, `email`, `displayName`, `accessToken`, `defaultFamilyId` + cookie | Los de `/auth/register` |
+| `/auth/web/login` | `email`, `password`, `remember` | `200` `userId`, `email`, `displayName`, `accessToken` + cookie | `401` `IDENTITY.INVALID_CREDENTIALS` |
+| `/auth/web/refresh` | Sin body ni `Content-Type` | `200` `userId`, `accessToken` + cookie rotada | `401` `AUTH.INVALID_REFRESH_TOKEN` o `AUTH.POSSIBLE_TOKEN_THEFT`; la cookie se borra |
+| `/auth/web/logout` | Sin body ni `Content-Type` | `204` y borra la cookie | — |
+
+`/auth/web/logout` no usa Bearer: cierra **solo** la sesión de la cookie (borra esa credencial), aunque el access token
+haya caducado. Los demás dispositivos siguen dentro. Un access token ya emitido sigue siendo válido hasta caducar.
 
 ---
 

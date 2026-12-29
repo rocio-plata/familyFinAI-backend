@@ -28,6 +28,11 @@ class TokenService {
   }
 
   async refresh(rawRefreshToken: string): Promise<TokenPair> {
+    const { tokens } = await this.rotate(rawRefreshToken);
+    return tokens;
+  }
+
+  async rotate(rawRefreshToken: string): Promise<{ userId: UserId; tokens: TokenPair }> {
     const stored = await this.refreshTokenRepository.findByValue(rawRefreshToken);
 
     if (!stored) {
@@ -48,7 +53,15 @@ class TokenService {
     stored.revoke();
     await this.refreshTokenRepository.save(stored);
 
-    return this.issueTokenPair(stored.userId);
+    return { userId: stored.userId, tokens: await this.issueTokenPair(stored.userId) };
+  }
+
+  // cierra una sola sesión; una credencial ya rotada se conserva para seguir detectando su reuso
+  async revokeOne(rawRefreshToken: string): Promise<void> {
+    const stored = await this.refreshTokenRepository.findByValue(rawRefreshToken);
+    if (!stored || stored.isRevoked()) return;
+
+    await this.refreshTokenRepository.deleteByValue(rawRefreshToken);
   }
 
   async revokeAll(userId: UserId): Promise<void> {

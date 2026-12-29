@@ -15,7 +15,17 @@ el código actual. Gestiona usuarios, credenciales y perfil; los tokens los emit
 | `ChangePasswordUseCase` | `PATCH /me/password` | Cambia la contraseña verificando la actual. | `IDENTITY.INVALID_CREDENTIALS`, `IDENTITY.WEAK_PASSWORD` |
 | `GetUserIdByEmailQuery` | uso interno | Resuelve un `userId` por email (invitaciones). | — |
 
+## Sesión web
+
+`POST /auth/web/{register,login,refresh,logout}` (`src/platform/auth/web-session.routes.ts`) reutilizan
+`RegisterUserWithPersonalFamilyWorkflow`, `LoginUseCase` y `TokenService`: el refresh token va en una cookie que la
+página no puede leer y `logout` borra solo la sesión de ese navegador (`TokenService.revokeOne`), a diferencia de
+`POST /auth/logout`, que las cierra todas. Contrato en `docs/api-contract.md` §3.2.
+
 ## Pendientes
+
+- `POST /auth/logout` (app) también cierra las sesiones web. Si después una pestaña web antigua renueva con su
+  credencial revocada, se trata como robo y se cierran también las sesiones nuevas (igual que entre dos móviles).
 
 - Cambiar la contraseña no revoca las demás sesiones (BG-01 de la spec 011 de la app).
 - `POST /auth/register` responde `409 IDENTITY.EMAIL_ALREADY_REGISTERED`, lo que permite saber si un
