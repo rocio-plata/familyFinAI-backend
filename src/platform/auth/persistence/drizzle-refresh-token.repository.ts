@@ -5,13 +5,14 @@ import { db } from "../../../platform/db/connection.js";
 import { RefreshToken } from "../refresh-token.js";
 import type { RefreshTokenRepository } from "../refresh-token.repository.js";
 import { refreshTokens } from "../schema.js";
+import { tokenDigest } from "../token-digest.js";
 
 class DrizzleRefreshTokenRepository implements RefreshTokenRepository {
   async save(token: RefreshToken): Promise<void> {
     await db
       .insert(refreshTokens)
       .values({
-        value: token.value,
+        value: tokenDigest(token.value),
         userId: token.userId.toString(),
         expiresAt: token.expiresAtValue, // ver nota, mismo caso que passwordHashValue
         revokedAt: token.isRevoked() ? new Date() : null,
@@ -23,11 +24,14 @@ class DrizzleRefreshTokenRepository implements RefreshTokenRepository {
   }
 
   async findByValue(value: string): Promise<RefreshToken | null> {
-    const row = await db.query.refreshTokens.findFirst({ where: eq(refreshTokens.value, value) });
+    const row = await db.query.refreshTokens.findFirst({
+      where: eq(refreshTokens.value, tokenDigest(value)),
+    });
     if (!row) return null;
 
     return RefreshToken.reconstitute({
-      value: row.value,
+      // el token recibido, no la huella guardada: al volver a guardarlo se calcula de nuevo
+      value,
       userId: row.userId,
       expiresAt: row.expiresAt,
       revokedAt: row.revokedAt,
@@ -35,7 +39,7 @@ class DrizzleRefreshTokenRepository implements RefreshTokenRepository {
   }
 
   async deleteByValue(value: string): Promise<void> {
-    await db.delete(refreshTokens).where(eq(refreshTokens.value, value));
+    await db.delete(refreshTokens).where(eq(refreshTokens.value, tokenDigest(value)));
   }
 
   async revokeAllForUser(userId: UserId): Promise<void> {

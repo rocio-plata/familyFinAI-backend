@@ -1,5 +1,6 @@
 // /src/contexts/identity/domain/value-objects/password-hash.ts
-import { WeakPasswordError } from "../errors/weak-password.error.js";
+import { CommonPasswordError, WeakPasswordError } from "../errors/weak-password.error.js";
+import { isCommonPassword } from "./common-passwords.js";
 
 const MIN_PASSWORD_LENGTH = 8;
 
@@ -13,6 +14,9 @@ class PasswordHash {
   ): Promise<PasswordHash> {
     if (plainText.length < MIN_PASSWORD_LENGTH) {
       throw new WeakPasswordError();
+    }
+    if (isCommonPassword(plainText)) {
+      throw new CommonPasswordError();
     }
     return new PasswordHash(await hash(plainText));
   }

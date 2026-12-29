@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { WeakPasswordError } from "../../../../../../src/contexts/identity/domain/errors/weak-password.error.js";
+import {
+  CommonPasswordError,
+  WeakPasswordError,
+} from "../../../../../../src/contexts/identity/domain/errors/weak-password.error.js";
 import { PasswordHash } from "../../../../../../src/contexts/identity/domain/value-objects/password-hash.js";
 
 describe("PasswordHash", () => {
@@ -17,6 +20,15 @@ describe("PasswordHash", () => {
       () => PasswordHash.fromPlainText("corta12", async (plainText) => plainText),
       WeakPasswordError,
     );
+  });
+
+  it("fromPlainText rechaza una contraseña muy común, también con otras mayúsculas", async () => {
+    for (const password of ["password123", "PassWord123", "12345678"]) {
+      await assert.rejects(
+        () => PasswordHash.fromPlainText(password, async (plainText) => plainText),
+        CommonPasswordError,
+      );
+    }
   });
 
   it("fromStoredHash reconstruye sin volver a hashear", () => {
