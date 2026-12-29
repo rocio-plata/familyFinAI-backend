@@ -5,6 +5,9 @@ info:
   description: |
     Contrato OpenAPI de la API REST de FamilyFin AI.
     El dinero se expresa como entero en la unidad menor de la moneda.
+    Cualquier ruta puede responder 429 `HTTP.TOO_MANY_REQUESTS` con `Retry-After` (límites por origen).
+    Longitudes máximas: correo 255, contraseña nueva 128, contraseña al entrar o actual 1024 y
+    cualquier otro texto sin un máximo propio, 1000; superarlas responde 400.
 servers:
   - url: http://localhost:3000
     description: Desarrollo local
