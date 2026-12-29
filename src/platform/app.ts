@@ -32,6 +32,7 @@ import type { JwtSigner } from "./auth/jwt-signer.js";
 import { registerWebSessionRoutes } from "./auth/web-session.routes.js";
 import { registerErrorHandler } from "./http/error-handler.js";
 import { registerLocalSwaggerRoutes } from "./http/local-swagger.js";
+import { registerOriginProbe } from "./http/origin-probe.js";
 import { RegisterUserWithPersonalFamilyWorkflow } from "./workflows/register-user-with-personal-family.workflow.js";
 
 interface AppDependencies {
@@ -59,6 +60,7 @@ function buildApp(dependencies: AppDependencies): FastifyInstance {
 
   registerErrorHandler(app);
   registerLocalSwaggerRoutes(app);
+  registerOriginProbe(app);
 
   app.get("/health", async () => {
     return { status: "ok", timestamp: new Date().toISOString() };
