@@ -13,7 +13,7 @@ import { FakeEventBus } from "../../shared/doubles/fake-event-bus.js";
 import { InMemoryUserRepository } from "./doubles/in-memory-user.repository.js";
 
 // hash determinístico — suficiente para verificar que el use case delega en la función recibida
-const fakeHash = (plainText: string) => `hashed:${plainText}`;
+const fakeHash = async (plainText: string) => `hashed:${plainText}`;
 
 describe("RegisterUserUseCase", () => {
   let userRepository: InMemoryUserRepository;
@@ -48,9 +48,9 @@ describe("RegisterUserUseCase", () => {
 
     const persisted = await userRepository.findById(user.id);
     assert.ok(
-      persisted?.verifyPassword(
+      await persisted?.verifyPassword(
         "cualquier-texto",
-        (_plainText, storedHash) => storedHash === "hashed:supersecreta",
+        async (_plainText, storedHash) => storedHash === "hashed:supersecreta",
       ),
     );
   });

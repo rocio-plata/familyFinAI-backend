@@ -4,14 +4,17 @@ import { WeakPasswordError } from "../../../../../../src/contexts/identity/domai
 import { PasswordHash } from "../../../../../../src/contexts/identity/domain/value-objects/password-hash.js";
 
 describe("PasswordHash", () => {
-  it("fromPlainText delega el hasheo en la función recibida", () => {
-    const hash = PasswordHash.fromPlainText("supersecreta", (plainText) => `hashed:${plainText}`);
+  it("fromPlainText delega el hasheo en la función recibida", async () => {
+    const hash = await PasswordHash.fromPlainText(
+      "supersecreta",
+      async (plainText) => `hashed:${plainText}`,
+    );
     assert.equal(hash.toString(), "hashed:supersecreta");
   });
 
-  it("fromPlainText rechaza una contraseña más corta que el mínimo", () => {
-    assert.throws(
-      () => PasswordHash.fromPlainText("corta12", (plainText) => plainText),
+  it("fromPlainText rechaza una contraseña más corta que el mínimo", async () => {
+    await assert.rejects(
+      () => PasswordHash.fromPlainText("corta12", async (plainText) => plainText),
       WeakPasswordError,
     );
   });
@@ -29,12 +32,12 @@ describe("PasswordHash", () => {
     assert.ok(!a.equals(c));
   });
 
-  it("matches() delega la verificación en la función recibida", () => {
+  it("matches() delega la verificación en la función recibida", async () => {
     const hash = PasswordHash.fromStoredHash("salt:digest");
-    const verifyOk = (plainText: string, storedHash: string) =>
+    const verifyOk = async (plainText: string, storedHash: string) =>
       plainText === "supersecreta" && storedHash === "salt:digest";
 
-    assert.ok(hash.matches("supersecreta", verifyOk));
-    assert.ok(!hash.matches("otra-contraseña", verifyOk));
+    assert.ok(await hash.matches("supersecreta", verifyOk));
+    assert.ok(!(await hash.matches("otra-contraseña", verifyOk)));
   });
 });

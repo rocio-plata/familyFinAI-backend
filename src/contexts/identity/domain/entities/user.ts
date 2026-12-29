@@ -55,8 +55,8 @@ class User {
 
   verifyPassword(
     plainText: string,
-    verify: (plainText: string, storedHash: string) => boolean,
-  ): boolean {
+    verify: (plainText: string, storedHash: string) => Promise<boolean>,
+  ): Promise<boolean> {
     return this._passwordHash.matches(plainText, verify);
   }
 

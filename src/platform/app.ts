@@ -53,11 +53,17 @@ interface AppDependencies {
     | "assistantLlmClient"
   >;
   logLevel?: string;
+  logStream?: { write(line: string): void };
   rateLimits?: RateLimits;
 }
 
 function buildApp(dependencies: AppDependencies): FastifyInstance {
-  const app = Fastify({ logger: { level: dependencies.logLevel ?? "info" } });
+  const app = Fastify({
+    logger: {
+      level: dependencies.logLevel ?? "info",
+      ...(dependencies.logStream ? { stream: dependencies.logStream } : {}),
+    },
+  });
 
   registerErrorHandler(app);
   registerLocalSwaggerRoutes(app);

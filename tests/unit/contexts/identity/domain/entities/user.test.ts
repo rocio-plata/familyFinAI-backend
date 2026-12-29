@@ -38,20 +38,20 @@ describe("User", () => {
   });
 
   describe("verifyPassword()", () => {
-    it("retorna true cuando la función de verificación confirma el match", () => {
+    it("retorna true cuando la función de verificación confirma el match", async () => {
       const user = registerUser();
-      assert.ok(user.verifyPassword("cualquier-texto", () => true));
+      assert.ok(await user.verifyPassword("cualquier-texto", async () => true));
     });
 
-    it("retorna false cuando la función de verificación no confirma el match", () => {
+    it("retorna false cuando la función de verificación no confirma el match", async () => {
       const user = registerUser();
-      assert.ok(!user.verifyPassword("cualquier-texto", () => false));
+      assert.ok(!(await user.verifyPassword("cualquier-texto", async () => false)));
     });
 
-    it("le pasa el texto plano y el hash almacenado a la función de verificación", () => {
+    it("le pasa el texto plano y el hash almacenado a la función de verificación", async () => {
       const user = registerUser();
       let received: [string, string] | null = null;
-      user.verifyPassword("supersecreta", (plainText, storedHash) => {
+      await user.verifyPassword("supersecreta", async (plainText, storedHash) => {
         received = [plainText, storedHash];
         return true;
       });
@@ -60,11 +60,14 @@ describe("User", () => {
   });
 
   describe("changePassword()", () => {
-    it("actualiza el hash de contraseña", () => {
+    it("actualiza el hash de contraseña", async () => {
       const user = registerUser();
       user.changePassword(PasswordHash.fromStoredHash("nueva:cosa"));
       assert.ok(
-        user.verifyPassword("cualquier-texto", (_p, storedHash) => storedHash === "nueva:cosa"),
+        await user.verifyPassword(
+          "cualquier-texto",
+          async (_p, storedHash) => storedHash === "nueva:cosa",
+        ),
       );
     });
   });
