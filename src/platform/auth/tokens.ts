@@ -6,6 +6,7 @@ import { PossibleTokenTheftError } from "./errors/possible-token-theft.error.js"
 import type { JwtSigner } from "./jwt-signer.js";
 import { RefreshToken } from "./refresh-token.js";
 import type { RefreshTokenRepository } from "./refresh-token.repository.js";
+import type { SessionVersionRepository } from "./session-version.repository.js";
 
 interface TokenPair {
   accessToken: string;
@@ -16,10 +17,11 @@ class TokenService {
   constructor(
     private readonly jwtService: JwtSigner,
     private readonly refreshTokenRepository: RefreshTokenRepository,
+    private readonly sessionVersionRepository: SessionVersionRepository,
   ) {}
 
   async issueTokenPair(userId: UserId): Promise<TokenPair> {
-    const accessToken = await this.jwtService.sign(userId, { expiresIn: "15m" });
+    const accessToken = await this.signAccessToken(userId);
 
     const refreshToken = RefreshToken.generate(userId);
     await this.refreshTokenRepository.save(refreshToken);
@@ -41,7 +43,7 @@ class TokenService {
 
     if (stored.isRevoked()) {
       // el token ya había sido rotado antes — esto es un reuso, señal de robo
-      await this.refreshTokenRepository.revokeAllForUser(stored.userId);
+      await this.revokeAll(stored.userId);
       throw new PossibleTokenTheftError();
     }
 
@@ -62,10 +64,21 @@ class TokenService {
     if (!stored || stored.isRevoked()) return;
 
     await this.refreshTokenRepository.deleteByValue(rawRefreshToken);
+    await this.sessionVersionRepository.increment(stored.userId);
   }
 
   async revokeAll(userId: UserId): Promise<void> {
     await this.refreshTokenRepository.revokeAllForUser(userId);
+    await this.sessionVersionRepository.increment(userId);
+  }
+
+  async signAccessToken(userId: UserId): Promise<string> {
+    const version = await this.sessionVersionRepository.current(userId);
+    return this.jwtService.sign(userId, { expiresIn: "15m", version });
+  }
+
+  async isCurrentVersion(userId: UserId, version: number): Promise<boolean> {
+    return (await this.sessionVersionRepository.current(userId)) === version;
   }
 }
 

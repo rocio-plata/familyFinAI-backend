@@ -28,6 +28,7 @@ import { DrizzlePaymentMethodPeriodAggregateRepository } from "../../src/context
 import { buildApp } from "../../src/platform/app.js";
 import { JwtService } from "../../src/platform/auth/jwt.js";
 import { DrizzleRefreshTokenRepository } from "../../src/platform/auth/persistence/drizzle-refresh-token.repository.js";
+import { DrizzleSessionVersionRepository } from "../../src/platform/auth/persistence/drizzle-session-version.repository.js";
 import { TokenService } from "../../src/platform/auth/tokens.js";
 import { DrizzleUnitOfWork } from "../../src/platform/db/unit-of-work.js";
 import { InProcessEventBus } from "../../src/platform/events/in-process-event-bus.js";
@@ -71,6 +72,7 @@ function buildE2eApp() {
       tokenService: new TokenService(
         new JwtService(new TextEncoder().encode("e2e-test-secret")),
         new DrizzleRefreshTokenRepository(),
+        new DrizzleSessionVersionRepository(),
       ),
       eventBus,
       hashPassword,

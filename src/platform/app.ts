@@ -122,7 +122,10 @@ function buildApp(dependencies: AppDependencies): FastifyInstance {
             : undefined,
         })
       : null;
-  const authenticateRequest = authenticate(dependencies.jwtService);
+  const authenticateRequest = authenticate(
+    dependencies.jwtService,
+    dependencies.identity.tokenService,
+  );
   const authModule = buildAuthModule({
     tokenService: dependencies.identity.tokenService,
     authenticate: authenticateRequest,

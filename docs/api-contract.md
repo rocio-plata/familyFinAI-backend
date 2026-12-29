@@ -72,6 +72,10 @@ Todas las respuestas de error (`4xx` y `5xx`) retornan una carga útil JSON con 
   - `register` y `login` emiten el refresh token; se renueva con `POST /auth/refresh` y `POST /auth/logout` revoca todos los del usuario.
   - La web usa las rutas `/auth/web/*`, con el refresh token en una cookie y un cierre de sesión solo del navegador.
   - **Rotación estricta**: cada refresco invalida el token actual y emite un nuevo par de tokens (`accessToken` y `refreshToken`).
+  - **Cierre efectivo**: cerrar sesión (en la app o la web) o detectar un posible robo invalida al
+    momento todos los tokens de acceso emitidos (`401 AUTH.INVALID_TOKEN`). Las demás sesiones abiertas
+    siguen valiendo: basta con renovar.
+  - **Entrar de nuevo en la web**: `login` y `register` en `/auth/web/*` cierran la sesión que tuviera la cookie.
   - **Detección de reuso / posible robo**: si se presenta un refresh token ya revocado o usado previamente, se invalidan de inmediato todas las sesiones del usuario y responde `401 Unauthorized` con código `AUTH.POSSIBLE_TOKEN_THEFT`.
 
 ### 2.2 Roles en la Familia

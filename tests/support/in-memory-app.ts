@@ -1,4 +1,5 @@
 // tests/support/in-memory-app.ts
+
 import assert from "node:assert/strict";
 import { InMemoryBudgetRepository } from "../../src/contexts/budgeting/infrastructure/persistence/in-memory-budget.repository.js";
 import { FamilyFinancialActivityAdapter } from "../../src/contexts/family-access/infrastructure/adapters/family-financial-activity.adapter.js";
@@ -24,6 +25,7 @@ import { InMemoryPaymentMethodPeriodAggregateRepository } from "../../src/contex
 import { buildApp } from "../../src/platform/app.js";
 import { JwtService } from "../../src/platform/auth/jwt.js";
 import { InMemoryRefreshTokenRepository } from "../../src/platform/auth/persistence/in-memory-refresh-token.repository.js";
+import { InMemorySessionVersionRepository } from "../../src/platform/auth/persistence/in-memory-session-version.repository.js";
 import { TokenService } from "../../src/platform/auth/tokens.js";
 import { DirectUnitOfWork } from "../../src/platform/db/unit-of-work.js";
 import { InProcessEventBus } from "../../src/platform/events/in-process-event-bus.js";
@@ -61,7 +63,11 @@ async function buildInMemoryApp() {
     },
     identity: {
       userRepository,
-      tokenService: new TokenService(jwtService, new InMemoryRefreshTokenRepository()),
+      tokenService: new TokenService(
+        jwtService,
+        new InMemoryRefreshTokenRepository(),
+        new InMemorySessionVersionRepository(),
+      ),
       eventBus,
       hashPassword,
       verifyPassword,

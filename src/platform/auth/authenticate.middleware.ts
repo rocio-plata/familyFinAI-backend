@@ -4,8 +4,9 @@ import { UserId } from "../../contexts/family-access/domain/value-objects/user-i
 import { InvalidTokenError } from "./errors/invalid-token.error.js";
 import { MissingTokenError } from "./errors/missing-token.error.js";
 import type { JwtSigner } from "./jwt-signer.js";
+import type { TokenService } from "./tokens.js";
 
-function authenticate(jwtSigner: JwtSigner) {
+function authenticate(jwtSigner: JwtSigner, tokenService: TokenService) {
   return async (request: FastifyRequest, _reply: FastifyReply) => {
     const authHeader = request.headers.authorization;
     const token = extractBearerToken(authHeader);
@@ -16,11 +17,18 @@ function authenticate(jwtSigner: JwtSigner) {
 
     if (!token) throw new MissingTokenError();
 
+    let version: number;
     try {
       const payload = await jwtSigner.verify(token);
       request.userId = UserId.of(payload.sub);
+      version = payload.ver ?? 0;
     } catch (err) {
       request.log.debug({ err }, "authenticate: verificación de token fallida");
+      throw new InvalidTokenError();
+    }
+
+    // fuera del try: un fallo de la base no es un token inválido
+    if (!(await tokenService.isCurrentVersion(request.userId, version))) {
       throw new InvalidTokenError();
     }
   };

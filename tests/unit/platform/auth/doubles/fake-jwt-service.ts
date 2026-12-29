@@ -5,15 +5,16 @@ import type { JwtPayload } from "../../../../../src/platform/auth/jwt.js";
 import type { JwtSigner, SignOptions } from "../../../../../src/platform/auth/jwt-signer.js";
 
 class FakeJwtService implements JwtSigner {
-  async sign(userId: UserId, _options?: SignOptions): Promise<string> {
+  async sign(userId: UserId, options?: SignOptions): Promise<string> {
     // token "falso" pero determinístico, suficiente para tests — no valida criptografía real
-    return `fake-jwt.${userId.toString()}`;
+    const version = options?.version ? `.${options.version}` : "";
+    return `fake-jwt.${userId.toString()}${version}`;
   }
 
   async verify(token: string): Promise<JwtPayload> {
-    const [, sub] = token.split(".");
+    const [, sub, ver] = token.split(".");
     if (!sub) throw new Error("Invalid fake token");
-    return { sub, iat: Date.now(), exp: Date.now() + 900_000 };
+    return { sub, ver: Number(ver ?? 0), iat: Date.now(), exp: Date.now() + 900_000 };
   }
 }
 

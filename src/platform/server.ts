@@ -49,7 +49,9 @@ import { buildApp } from "./app.js";
 import { JwtService } from "./auth/jwt.js";
 import { requireJwtSecret } from "./auth/jwt-secret.js";
 import { DrizzleRefreshTokenRepository } from "./auth/persistence/drizzle-refresh-token.repository.js";
+import { DrizzleSessionVersionRepository } from "./auth/persistence/drizzle-session-version.repository.js";
 import { InMemoryRefreshTokenRepository } from "./auth/persistence/in-memory-refresh-token.repository.js";
+import { InMemorySessionVersionRepository } from "./auth/persistence/in-memory-session-version.repository.js";
 import { TokenService } from "./auth/tokens.js";
 import { DirectUnitOfWork, DrizzleUnitOfWork } from "./db/unit-of-work.js";
 import { InProcessEventBus } from "./events/in-process-event-bus.js";
@@ -117,6 +119,9 @@ const budgetRepository = usePostgres
 const refreshTokenRepository = usePostgres
   ? new DrizzleRefreshTokenRepository()
   : new InMemoryRefreshTokenRepository();
+const sessionVersionRepository = usePostgres
+  ? new DrizzleSessionVersionRepository()
+  : new InMemorySessionVersionRepository();
 const suggestionRepository = usePostgres
   ? new DrizzleSuggestionRepository()
   : new InMemorySuggestionRepository();
@@ -146,7 +151,7 @@ const app = buildApp({
   },
   identity: {
     userRepository,
-    tokenService: new TokenService(jwtService, refreshTokenRepository),
+    tokenService: new TokenService(jwtService, refreshTokenRepository, sessionVersionRepository),
     eventBus,
     hashPassword,
     verifyPassword,

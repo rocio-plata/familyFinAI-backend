@@ -6,7 +6,10 @@ import Fastify from "fastify";
 import { UserId } from "../../../../src/contexts/family-access/domain/value-objects/user-id.js";
 import { buildFamilyAccessModule } from "../../../../src/contexts/family-access/family-access.module.js";
 import { authenticate } from "../../../../src/platform/auth/authenticate.middleware.js";
+import { InMemorySessionVersionRepository } from "../../../../src/platform/auth/persistence/in-memory-session-version.repository.js";
+import { TokenService } from "../../../../src/platform/auth/tokens.js";
 import { FakeJwtService } from "../../platform/auth/doubles/fake-jwt-service.js";
+import { InMemoryRefreshTokenRepository } from "../../platform/auth/doubles/in-memory-refresh-token.repository.js";
 import { FakeEventBus } from "../../shared/doubles/fake-event-bus.js";
 import { FakeUserDirectory } from "./doubles/fake-user-directory.js";
 import { InMemoryFamilyRepository } from "./doubles/in-memory-family.repository.js";
@@ -28,7 +31,17 @@ describe("buildFamilyAccessModule", () => {
       eventBus: new FakeEventBus(),
     });
 
-    module.registerRoutes(app, authenticate(jwtService));
+    module.registerRoutes(
+      app,
+      authenticate(
+        jwtService,
+        new TokenService(
+          jwtService,
+          new InMemoryRefreshTokenRepository(),
+          new InMemorySessionVersionRepository(),
+        ),
+      ),
+    );
 
     const response = await app.inject({
       method: "POST",

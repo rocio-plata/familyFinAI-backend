@@ -1,5 +1,6 @@
 // src/platform/auth/web-session.routes.ts
 import type { FastifyInstance, onRequestAsyncHookHandler } from "fastify";
+import type { UserId } from "../../contexts/family-access/domain/value-objects/user-id.js";
 import type { LoginUseCase } from "../../contexts/identity/application/commands/login.usecase.js";
 import { DomainError } from "../../shared-kernel/errors/domain-error.js";
 import type { RegisterUserWithPersonalFamilyWorkflow } from "../workflows/register-user-with-personal-family.workflow.js";
@@ -25,6 +26,21 @@ const requireWebClient: onRequestAsyncHookHandler = async (request, reply) => {
 };
 
 const nonEmptyString = { type: "string", minLength: 1 } as const;
+
+// entrar de nuevo sustituye a la sesión que tuviera el navegador; el token de acceso se firma
+// después de cerrarla, para que no nazca vencido
+async function replaceSession(
+  tokenService: TokenService,
+  cookieHeader: string | undefined,
+  userId: UserId,
+  accessToken: string,
+): Promise<string> {
+  const previous = readSessionCookie(cookieHeader);
+  if (!previous) return accessToken;
+
+  await tokenService.revokeOne(previous.refreshToken);
+  return tokenService.signAccessToken(userId);
+}
 
 function registerWebSessionRoutes(app: FastifyInstance, deps: WebSessionRoutesDependencies): void {
   app.post(
@@ -58,6 +74,13 @@ function registerWebSessionRoutes(app: FastifyInstance, deps: WebSessionRoutesDe
         displayName,
       });
 
+      const accessToken = await replaceSession(
+        deps.tokenService,
+        request.headers.cookie,
+        user.id,
+        tokens.accessToken,
+      );
+
       reply.header(
         "set-cookie",
         buildSessionCookie({ refreshToken: tokens.refreshToken, remember }),
@@ -66,7 +89,7 @@ function registerWebSessionRoutes(app: FastifyInstance, deps: WebSessionRoutesDe
         userId: user.id.toString(),
         email: user.email.toString(),
         displayName: user.displayName.toString(),
-        accessToken: tokens.accessToken,
+        accessToken,
         defaultFamilyId: defaultFamilyId.toString(),
       });
     },
@@ -97,6 +120,13 @@ function registerWebSessionRoutes(app: FastifyInstance, deps: WebSessionRoutesDe
 
       const { user, tokens } = await deps.loginUseCase.execute({ email, password });
 
+      const accessToken = await replaceSession(
+        deps.tokenService,
+        request.headers.cookie,
+        user.id,
+        tokens.accessToken,
+      );
+
       reply.header(
         "set-cookie",
         buildSessionCookie({ refreshToken: tokens.refreshToken, remember }),
@@ -105,7 +135,7 @@ function registerWebSessionRoutes(app: FastifyInstance, deps: WebSessionRoutesDe
         userId: user.id.toString(),
         email: user.email.toString(),
         displayName: user.displayName.toString(),
-        accessToken: tokens.accessToken,
+        accessToken,
       });
     },
   );
