@@ -55,6 +55,8 @@ Todas las respuestas de error (`4xx` y `5xx`) retornan una carga útil JSON con 
   otro texto sin un máximo propio, 1000. Superarlas responde `400 HTTP.INVALID_REQUEST_BODY`.
 - **Contraseñas comunes**: al registrarse o cambiar la contraseña, una muy usada responde
   `400 IDENTITY.WEAK_PASSWORD`. No afecta a las ya creadas.
+- **Cabeceras de seguridad**: toda respuesta lleva `Strict-Transport-Security`, `X-Content-Type-Options:
+  nosniff` y una `Content-Security-Policy` que no permite cargar ni ejecutar nada.
 - **Errores inesperados (HTTP 500)**: `{ "error": "INTERNAL.UNEXPECTED_ERROR", "message": "Something went wrong" }`.
 
 ---
@@ -66,7 +68,7 @@ Todas las respuestas de error (`4xx` y `5xx`) retornan una carga útil JSON con 
   ```http
   Authorization: Bearer <accessToken>
   ```
-- **Refresh Token**: Token opaco (UUID) almacenado en servidor.
+- **Refresh Token**: Token opaco aleatorio de 256 bits; el servidor guarda solo su huella SHA-256.
   - `register` y `login` emiten el refresh token; se renueva con `POST /auth/refresh` y `POST /auth/logout` revoca todos los del usuario.
   - La web usa las rutas `/auth/web/*`, con el refresh token en una cookie y un cierre de sesión solo del navegador.
   - **Rotación estricta**: cada refresco invalida el token actual y emite un nuevo par de tokens (`accessToken` y `refreshToken`).

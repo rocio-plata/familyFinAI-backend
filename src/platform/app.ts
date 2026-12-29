@@ -34,6 +34,7 @@ import { registerErrorHandler } from "./http/error-handler.js";
 import { registerInputLimits } from "./http/input-limits.js";
 import { registerLocalSwaggerRoutes } from "./http/local-swagger.js";
 import { type RateLimits, registerRateLimits } from "./http/rate-limits.js";
+import { registerSecurityHeaders } from "./http/security-headers.js";
 import { RegisterUserWithPersonalFamilyWorkflow } from "./workflows/register-user-with-personal-family.workflow.js";
 
 interface AppDependencies {
@@ -67,6 +68,7 @@ function buildApp(dependencies: AppDependencies): FastifyInstance {
   });
 
   registerErrorHandler(app);
+  registerSecurityHeaders(app);
   registerLocalSwaggerRoutes(app);
   registerInputLimits(app);
   if (dependencies.rateLimits) registerRateLimits(app, dependencies.rateLimits);

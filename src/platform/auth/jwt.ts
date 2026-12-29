@@ -22,7 +22,7 @@ class JwtService implements JwtSigner {
   }
 
   async verify(token: string): Promise<JwtPayload> {
-    const { payload } = await jwtVerify(token, this.secret);
+    const { payload } = await jwtVerify(token, this.secret, { algorithms: ["HS256"] });
     return payload as unknown as JwtPayload;
   }
 }
