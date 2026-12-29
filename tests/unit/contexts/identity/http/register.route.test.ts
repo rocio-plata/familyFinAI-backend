@@ -1,4 +1,5 @@
 // tests/unit/contexts/identity/http/register.route.test.ts
+
 import assert from "node:assert/strict";
 import { beforeEach, describe, test } from "node:test";
 import type { FastifyInstance } from "fastify";
@@ -13,6 +14,7 @@ import {
 } from "../../../../../src/contexts/identity/infrastructure/password-hasher.js";
 import { InMemoryUserRepository } from "../../../../../src/contexts/identity/infrastructure/persistence/in-memory-user.repository.js";
 import { buildApp } from "../../../../../src/platform/app.js";
+import { InMemorySessionVersionRepository } from "../../../../../src/platform/auth/persistence/in-memory-session-version.repository.js";
 import { TokenService } from "../../../../../src/platform/auth/tokens.js";
 import { InProcessEventBus } from "../../../../../src/platform/events/in-process-event-bus.js";
 import { FakeJwtService } from "../../../platform/auth/doubles/fake-jwt-service.js";
@@ -38,7 +40,11 @@ describe("POST /auth/register", () => {
       },
       identity: {
         userRepository,
-        tokenService: new TokenService(new FakeJwtService(), new InMemoryRefreshTokenRepository()),
+        tokenService: new TokenService(
+          new FakeJwtService(),
+          new InMemoryRefreshTokenRepository(),
+          new InMemorySessionVersionRepository(),
+        ),
         eventBus: new InProcessEventBus(),
         hashPassword,
         verifyPassword,

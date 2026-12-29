@@ -5,6 +5,8 @@ import type { JwtSigner, SignOptions } from "./jwt-signer.js";
 
 interface JwtPayload {
   sub: string;
+  // versión de sesión; los tokens emitidos antes de existir no la traen
+  ver?: number;
   iat: number;
   exp: number;
 }
@@ -13,7 +15,7 @@ class JwtService implements JwtSigner {
   constructor(private readonly secret: Uint8Array) {}
 
   async sign(userId: UserId, options?: SignOptions): Promise<string> {
-    return new SignJWT({})
+    return new SignJWT({ ver: options?.version })
       .setProtectedHeader({ alg: "HS256" })
       .setSubject(userId.toString())
       .setIssuedAt()

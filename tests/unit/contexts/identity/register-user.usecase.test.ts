@@ -1,4 +1,5 @@
 // tests/unit/contexts/identity/register-user.usecase.test.ts
+
 import assert from "node:assert/strict";
 import { beforeEach, describe, test } from "node:test";
 import { RegisterUserUseCase } from "../../../../src/contexts/identity/application/commands/register-user.usecase.js";
@@ -6,6 +7,7 @@ import { EmailAlreadyRegisteredError } from "../../../../src/contexts/identity/d
 import { InvalidDisplayNameError } from "../../../../src/contexts/identity/domain/errors/invalid-display-name.error.js";
 import { WeakPasswordError } from "../../../../src/contexts/identity/domain/errors/weak-password.error.js";
 import { UserRegistered } from "../../../../src/contexts/identity/domain/events/user-registered.event.js";
+import { InMemorySessionVersionRepository } from "../../../../src/platform/auth/persistence/in-memory-session-version.repository.js";
 import { TokenService } from "../../../../src/platform/auth/tokens.js";
 import { FakeJwtService } from "../../platform/auth/doubles/fake-jwt-service.js";
 import { InMemoryRefreshTokenRepository } from "../../platform/auth/doubles/in-memory-refresh-token.repository.js";
@@ -23,7 +25,11 @@ describe("RegisterUserUseCase", () => {
 
   beforeEach(() => {
     userRepository = new InMemoryUserRepository();
-    tokenService = new TokenService(new FakeJwtService(), new InMemoryRefreshTokenRepository());
+    tokenService = new TokenService(
+      new FakeJwtService(),
+      new InMemoryRefreshTokenRepository(),
+      new InMemorySessionVersionRepository(),
+    );
     eventBus = new FakeEventBus();
     useCase = new RegisterUserUseCase(userRepository, tokenService, eventBus, fakeHash);
   });

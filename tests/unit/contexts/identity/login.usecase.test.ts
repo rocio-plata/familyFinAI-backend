@@ -1,4 +1,5 @@
 // tests/unit/contexts/identity/login.usecase.test.ts
+
 import assert from "node:assert/strict";
 import { beforeEach, describe, test } from "node:test";
 import { LoginUseCase } from "../../../../src/contexts/identity/application/commands/login.usecase.js";
@@ -6,6 +7,7 @@ import { User } from "../../../../src/contexts/identity/domain/entities/user.js"
 import { InvalidCredentialsError } from "../../../../src/contexts/identity/domain/errors/invalid-credentials.error.js";
 import { DisplayName } from "../../../../src/contexts/identity/domain/value-objects/display-name.js";
 import { PasswordHash } from "../../../../src/contexts/identity/domain/value-objects/password-hash.js";
+import { InMemorySessionVersionRepository } from "../../../../src/platform/auth/persistence/in-memory-session-version.repository.js";
 import { TokenService } from "../../../../src/platform/auth/tokens.js";
 import { EmailAddress } from "../../../../src/shared-kernel/domain/email-address.js";
 import { FakeJwtService } from "../../platform/auth/doubles/fake-jwt-service.js";
@@ -23,7 +25,11 @@ describe("LoginUseCase", () => {
 
   beforeEach(async () => {
     userRepository = new InMemoryUserRepository();
-    tokenService = new TokenService(new FakeJwtService(), new InMemoryRefreshTokenRepository());
+    tokenService = new TokenService(
+      new FakeJwtService(),
+      new InMemoryRefreshTokenRepository(),
+      new InMemorySessionVersionRepository(),
+    );
     useCase = new LoginUseCase(userRepository, tokenService, fakeVerify);
 
     const user = User.register(

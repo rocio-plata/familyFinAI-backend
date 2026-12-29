@@ -4,6 +4,7 @@ import type { JwtPayload } from "./jwt.js";
 
 interface SignOptions {
   expiresIn?: string;
+  version?: number;
 }
 
 interface JwtSigner {
