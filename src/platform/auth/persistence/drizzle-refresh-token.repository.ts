@@ -34,6 +34,10 @@ class DrizzleRefreshTokenRepository implements RefreshTokenRepository {
     });
   }
 
+  async deleteByValue(value: string): Promise<void> {
+    await db.delete(refreshTokens).where(eq(refreshTokens.value, value));
+  }
+
   async revokeAllForUser(userId: UserId): Promise<void> {
     await db
       .update(refreshTokens)

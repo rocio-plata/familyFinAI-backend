@@ -29,6 +29,7 @@ import {
 import { buildAuthModule } from "./auth/auth.module.js";
 import { authenticate } from "./auth/authenticate.middleware.js";
 import type { JwtSigner } from "./auth/jwt-signer.js";
+import { registerWebSessionRoutes } from "./auth/web-session.routes.js";
 import { registerErrorHandler } from "./http/error-handler.js";
 import { registerLocalSwaggerRoutes } from "./http/local-swagger.js";
 import { RegisterUserWithPersonalFamilyWorkflow } from "./workflows/register-user-with-personal-family.workflow.js";
@@ -133,6 +134,11 @@ function buildApp(dependencies: AppDependencies): FastifyInstance {
   });
 
   authModule.registerRoutes(app);
+  registerWebSessionRoutes(app, {
+    tokenService: dependencies.identity.tokenService,
+    registerWorkflow,
+    loginUseCase: identityModule.useCases.login,
+  });
   familyAccessModule.registerRoutes(app, authenticateRequest);
   financialTrackingModule?.registerRoutes(app, authenticateRequest);
   reportingModule?.registerRoutes(app, authenticateRequest);

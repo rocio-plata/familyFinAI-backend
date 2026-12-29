@@ -44,3 +44,47 @@ describe("TokenService.refresh", () => {
     assert.ok(stillValid?.isRevoked());
   });
 });
+
+describe("TokenService.revokeOne", () => {
+  let repository: InMemoryRefreshTokenRepository;
+  let tokenService: TokenService;
+  let userId: UserId;
+
+  beforeEach(() => {
+    repository = new InMemoryRefreshTokenRepository();
+    tokenService = new TokenService(new FakeJwtService(), repository);
+    userId = UserId.generate();
+  });
+
+  test("borra solo esa credencial y deja válidas las demás sesiones", async () => {
+    const { refreshToken: web } = await tokenService.issueTokenPair(userId);
+    const { refreshToken: app } = await tokenService.issueTokenPair(userId);
+
+    await tokenService.revokeOne(web);
+
+    await assert.rejects(() => tokenService.refresh(web), InvalidRefreshTokenError);
+    assert.ok((await tokenService.refresh(app)).refreshToken);
+  });
+
+  test("ignora una credencial que no existe", async () => {
+    await tokenService.revokeOne("token-inexistente");
+  });
+
+  test("conserva una credencial ya rotada para seguir detectando su reuso", async () => {
+    const { refreshToken } = await tokenService.issueTokenPair(userId);
+    await tokenService.refresh(refreshToken);
+
+    await tokenService.revokeOne(refreshToken);
+
+    await assert.rejects(() => tokenService.refresh(refreshToken), PossibleTokenTheftError);
+  });
+
+  test("rotate indica a qué usuario pertenece la sesión", async () => {
+    const { refreshToken } = await tokenService.issueTokenPair(userId);
+
+    const result = await tokenService.rotate(refreshToken);
+
+    assert.equal(result.userId.toString(), userId.toString());
+    assert.notEqual(result.tokens.refreshToken, refreshToken);
+  });
+});
