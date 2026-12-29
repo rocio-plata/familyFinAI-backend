@@ -69,13 +69,13 @@ Criterio guía: **minimizar dependencias externas** para mantener control sobre 
    ```dotenv
    PERSISTENCE_MODE=postgres
    DATABASE_URL=postgresql://familyfin:familyfin_dev_password@localhost:5432/familyfin
-   JWT_SECRET=dev-secret-change-me
+   JWT_SECRET=<32 caracteres o más: openssl rand -hex 32>
    JWT_ACCESS_TOKEN_EXPIRY=15m
    LOG_LEVEL=debug
    # Opcionales: REPORTING_TIMEZONE, AI_DAILY_LIMIT, AI_USAGE_TIMEZONE (ver .env.example)
    ```
 
-   `.env` no se versiona. También puedes omitir `PERSISTENCE_MODE` para usar `memory`; en ese modo los datos se pierden al reiniciar el proceso.
+   `.env` no se versiona. También puedes omitir `PERSISTENCE_MODE` para usar `memory`; en ese modo los datos se pierden al reiniciar el proceso. `JWT_SECRET` es obligatorio en ambos modos.
 
    La IA usa por defecto adaptadores *fake* deterministas, sin red ni costo. Para usar un proveedor real, elige `groq` o `gemini` en `AI_PROVIDER` (texto), `AI_RECEIPT_PROVIDER` (recibos) y `AI_ASSISTANT_PROVIDER` (Asistente), y define su API key (`GROQ_API_KEY` o `GEMINI_API_KEY`). Todas las variables, con sus modelos y valores por defecto, están documentadas en `.env.example`.
 
@@ -122,7 +122,7 @@ Criterio guía: **minimizar dependencias externas** para mantener control sobre 
 El servicio desplegado corre en Render con la base de datos en Neon. Para desplegarlo en Render o en un servicio similar de Node.js:
 
 - **Build:** `npm ci && npm run build`. **Arranque:** `npm start` (escucha en `PORT`, que define la plataforma).
-- **Variables de entorno:** `PERSISTENCE_MODE=postgres`, `DATABASE_URL` (connection string de Neon con `sslmode=require`), un `JWT_SECRET` largo y aleatorio, y las de IA si se usa un proveedor real. Ninguna se versiona.
+- **Variables de entorno:** `PERSISTENCE_MODE=postgres`, `DATABASE_URL` (connection string de Neon con `sslmode=require`), un `JWT_SECRET` aleatorio de 32 caracteres o más (sin él el servidor no arranca), y las de IA si se usa un proveedor real. Ninguna se versiona.
 - **Migraciones:** aplicarlas sobre la base de producción con `npm run db:migrate` y su `DATABASE_URL` antes de arrancar una versión que las necesite.
 - **Comprobación:** `GET /health` responde `{"status":"ok"}`.
 

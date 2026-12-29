@@ -47,6 +47,7 @@ import { InMemoryCategoryPeriodAggregateRepository } from "../contexts/reporting
 import { InMemoryPaymentMethodPeriodAggregateRepository } from "../contexts/reporting/infrastructure/persistence/in-memory-payment-method-period-aggregate.repository.js";
 import { buildApp } from "./app.js";
 import { JwtService } from "./auth/jwt.js";
+import { requireJwtSecret } from "./auth/jwt-secret.js";
 import { DrizzleRefreshTokenRepository } from "./auth/persistence/drizzle-refresh-token.repository.js";
 import { InMemoryRefreshTokenRepository } from "./auth/persistence/in-memory-refresh-token.repository.js";
 import { TokenService } from "./auth/tokens.js";
@@ -71,7 +72,7 @@ const receiptLlmClient = createLlmClient(receiptProviderConfig);
 const assistantProviderConfig = resolveAiProviderConfig(process.env, "assistant");
 const assistantLlmClient = createLlmClient(assistantProviderConfig);
 
-const jwtSecret = process.env.JWT_SECRET ?? "dev-only-insecure-secret";
+const jwtSecret = requireJwtSecret(process.env);
 // default "info"; en local exporta LOG_LEVEL=debug para ver, por ej., el token que llega en authenticate
 const logLevel = process.env.LOG_LEVEL ?? "info";
 

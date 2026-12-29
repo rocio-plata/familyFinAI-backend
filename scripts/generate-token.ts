@@ -4,8 +4,9 @@
 // para probar endpoints autenticados manualmente en local (ej. con curl/Postman).
 import { UserId } from "../src/contexts/family-access/domain/value-objects/user-id.js";
 import { JwtService } from "../src/platform/auth/jwt.js";
+import { requireJwtSecret } from "../src/platform/auth/jwt-secret.js";
 
-const secret = process.env.JWT_SECRET ?? "dev-only-insecure-secret";
+const secret = requireJwtSecret(process.env);
 const jwtService = new JwtService(new TextEncoder().encode(secret));
 
 const rawUserId = process.argv[2];
