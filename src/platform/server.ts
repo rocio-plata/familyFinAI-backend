@@ -53,6 +53,7 @@ import { InMemoryRefreshTokenRepository } from "./auth/persistence/in-memory-ref
 import { TokenService } from "./auth/tokens.js";
 import { DirectUnitOfWork, DrizzleUnitOfWork } from "./db/unit-of-work.js";
 import { InProcessEventBus } from "./events/in-process-event-bus.js";
+import { DEFAULT_RATE_LIMITS } from "./http/rate-limits.js";
 
 const persistenceMode = process.env.PERSISTENCE_MODE ?? "memory";
 if (persistenceMode !== "memory" && persistenceMode !== "postgres") {
@@ -128,6 +129,7 @@ const aiUsageRepository = usePostgres
 const unitOfWork = usePostgres ? new DrizzleUnitOfWork() : new DirectUnitOfWork();
 
 const app = buildApp({
+  rateLimits: DEFAULT_RATE_LIMITS,
   jwtService,
   logLevel,
   familyAccess: {

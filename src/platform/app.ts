@@ -32,7 +32,7 @@ import type { JwtSigner } from "./auth/jwt-signer.js";
 import { registerWebSessionRoutes } from "./auth/web-session.routes.js";
 import { registerErrorHandler } from "./http/error-handler.js";
 import { registerLocalSwaggerRoutes } from "./http/local-swagger.js";
-import { registerOriginProbe } from "./http/origin-probe.js";
+import { type RateLimits, registerRateLimits } from "./http/rate-limits.js";
 import { RegisterUserWithPersonalFamilyWorkflow } from "./workflows/register-user-with-personal-family.workflow.js";
 
 interface AppDependencies {
@@ -53,6 +53,7 @@ interface AppDependencies {
     | "assistantLlmClient"
   >;
   logLevel?: string;
+  rateLimits?: RateLimits;
 }
 
 function buildApp(dependencies: AppDependencies): FastifyInstance {
@@ -60,11 +61,7 @@ function buildApp(dependencies: AppDependencies): FastifyInstance {
 
   registerErrorHandler(app);
   registerLocalSwaggerRoutes(app);
-  registerOriginProbe(app);
-
-  app.get("/health", async () => {
-    return { status: "ok", timestamp: new Date().toISOString() };
-  });
+  if (dependencies.rateLimits) registerRateLimits(app, dependencies.rateLimits);
 
   const familyAccessModule = buildFamilyAccessModule(dependencies.familyAccess);
   const identityModule = buildIdentityModule(dependencies.identity);
@@ -126,26 +123,42 @@ function buildApp(dependencies: AppDependencies): FastifyInstance {
     identityModule.useCases.registerUser,
     familyAccessModule.useCases.createFamily,
   );
-  registerIdentityRoutes(app, {
-    registerWorkflow,
-    loginUseCase: identityModule.useCases.login,
-    getUserProfileQuery: identityModule.useCases.getUserProfile,
-    changePasswordUseCase: identityModule.useCases.changePassword,
-    updateDisplayNameUseCase: identityModule.useCases.updateDisplayName,
-    authenticate: authenticateRequest,
-  });
+  // dentro de after(): así los límites ya están cargados cuando se declara cada ruta
+  app.after(() => {
+    if (dependencies.rateLimits) {
+      app.setNotFoundHandler({ preHandler: app.rateLimit() }, (request, reply) =>
+        reply.code(404).send({
+          error: "HTTP.ROUTE_NOT_FOUND",
+          message: `Route ${request.method}:${request.url} not found`,
+        }),
+      );
+    }
 
-  authModule.registerRoutes(app);
-  registerWebSessionRoutes(app, {
-    tokenService: dependencies.identity.tokenService,
-    registerWorkflow,
-    loginUseCase: identityModule.useCases.login,
+    app.get("/health", async () => {
+      return { status: "ok", timestamp: new Date().toISOString() };
+    });
+
+    registerIdentityRoutes(app, {
+      registerWorkflow,
+      loginUseCase: identityModule.useCases.login,
+      getUserProfileQuery: identityModule.useCases.getUserProfile,
+      changePasswordUseCase: identityModule.useCases.changePassword,
+      updateDisplayNameUseCase: identityModule.useCases.updateDisplayName,
+      authenticate: authenticateRequest,
+    });
+
+    authModule.registerRoutes(app);
+    registerWebSessionRoutes(app, {
+      tokenService: dependencies.identity.tokenService,
+      registerWorkflow,
+      loginUseCase: identityModule.useCases.login,
+    });
+    familyAccessModule.registerRoutes(app, authenticateRequest);
+    financialTrackingModule?.registerRoutes(app, authenticateRequest);
+    reportingModule?.registerRoutes(app, authenticateRequest);
+    budgetingModule?.registerRoutes(app, authenticateRequest);
+    aiAssistanceModule?.registerRoutes(app, authenticateRequest);
   });
-  familyAccessModule.registerRoutes(app, authenticateRequest);
-  financialTrackingModule?.registerRoutes(app, authenticateRequest);
-  reportingModule?.registerRoutes(app, authenticateRequest);
-  budgetingModule?.registerRoutes(app, authenticateRequest);
-  aiAssistanceModule?.registerRoutes(app, authenticateRequest);
 
   return app;
 }
