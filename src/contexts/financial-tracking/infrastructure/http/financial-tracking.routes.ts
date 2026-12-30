@@ -30,9 +30,14 @@ import type { UpdateCategoryUseCase } from "../../application/commands/update-ca
 import type { UpdateFinancialItemUseCase } from "../../application/commands/update-financial-item.usecase.js";
 import type { GetCategoriesQuery } from "../../application/queries/get-categories.query.js";
 import type { GetDefaultPaymentMethodQuery } from "../../application/queries/get-default-payment-method.query.js";
-import type { GetFinancialItemsQuery } from "../../application/queries/get-financial-items.query.js";
+import type { GetFinancialItemQuery } from "../../application/queries/get-financial-item.query.js";
+import {
+  type GetFinancialItemsQuery,
+  toFinancialItemDTO,
+} from "../../application/queries/get-financial-items.query.js";
 import type { GetPaymentMethodsQuery } from "../../application/queries/get-payment-methods.query.js";
 import type { GetTransferLinksQuery } from "../../application/queries/get-transfer-links.query.js";
+import { FinancialItemNotFoundError } from "../../domain/errors/financial-item-not-found.error.js";
 import { CategoryColor } from "../../domain/value-objects/category-color.js";
 import { CategoryIcon } from "../../domain/value-objects/category-icon.js";
 import { CategoryId } from "../../domain/value-objects/category-id.js";
@@ -65,6 +70,7 @@ interface FinancialTrackingRoutesDependencies {
   deprecateCategoryUseCase: DeprecateCategoryUseCase;
   deprecateTagUseCase: DeprecateTagUseCase;
   getCategoriesQuery: GetCategoriesQuery;
+  getFinancialItemQuery: GetFinancialItemQuery;
   getFinancialItemsQuery: GetFinancialItemsQuery;
   getTransferLinksQuery: GetTransferLinksQuery;
   getPaymentMethodsQuery: GetPaymentMethodsQuery;
@@ -496,6 +502,38 @@ function registerFinancialTrackingRoutes(
       return reply
         .code(200)
         .send(items.map((item) => serializeFinancialItem(item, links.get(item.id.toString()))));
+    },
+  );
+
+  app.get(
+    "/families/:familyId/items/:itemId",
+    {
+      preHandler: [deps.authenticate, deps.requireFamilyMembership()],
+      schema: {
+        params: {
+          type: "object",
+          required: ["familyId", "itemId"],
+          properties: {
+            familyId: { type: "string", minLength: 1 },
+            itemId: { type: "string", minLength: 1 },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      const { familyId, itemId } = request.params as { familyId: string; itemId: string };
+      const item = await deps.getFinancialItemQuery.execute({
+        familyId: FamilyId.of(familyId),
+        itemId: FinancialItemId.of(itemId),
+      });
+      if (!item) throw new FinancialItemNotFoundError(itemId);
+
+      const dto = toFinancialItemDTO(item);
+      const links = await deps.getTransferLinksQuery.execute({
+        items: [dto],
+        viewerId: request.userId,
+      });
+      return reply.code(200).send(serializeFinancialItem(dto, links.get(dto.id.toString())));
     },
   );
 

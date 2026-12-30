@@ -847,6 +847,21 @@ paths:
               schema: { $ref: '#/components/schemas/FinancialItem' }
 
   /families/{familyId}/items/{itemId}:
+    get:
+      tags: [Financial Tracking]
+      summary: Consulta un movimiento financiero
+      operationId: getFinancialItem
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/FamilyId' }
+        - { $ref: '#/components/parameters/ItemId' }
+      responses:
+        '200':
+          description: Movimiento
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FinancialItem' }
+        '404': { description: 'No existe o es de otra familia (FINANCIAL_TRACKING.FINANCIAL_ITEM_NOT_FOUND)' }
     patch:
       tags: [Financial Tracking]
       summary: Actualiza un movimiento financiero
