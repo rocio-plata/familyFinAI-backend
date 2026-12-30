@@ -125,4 +125,21 @@ describe("cierre efectivo de sesiones", () => {
 
     assert.equal((await profile(first.json().accessToken)).statusCode, 200);
   });
+
+  test("un token de una sesión cerrada a propósito no cierra las sesiones nuevas", async () => {
+    const phone = await login();
+    await app.inject({
+      method: "POST",
+      url: "/auth/logout",
+      headers: { authorization: `Bearer ${(await login()).accessToken}` },
+    });
+    const fresh = await login();
+
+    const old = await refresh(phone.refreshToken);
+
+    assert.equal(old.statusCode, 401);
+    assert.equal(old.json().error, "AUTH.INVALID_REFRESH_TOKEN");
+    assert.equal((await profile(fresh.accessToken)).statusCode, 200);
+    assert.equal((await refresh(fresh.refreshToken)).statusCode, 200);
+  });
 });

@@ -82,4 +82,18 @@ describe("DrizzleRefreshTokenRepository.deleteByValue", () => {
     assert.equal(await repository.findByValue(web.value), null);
     assert.equal((await repository.findByValue(app.value))?.isRevoked(), false);
   });
+
+  test("cerrar todas borra las activas y conserva las ya usadas", { skip }, async () => {
+    const repository = new DrizzleRefreshTokenRepository();
+    const used = RefreshToken.generate(userId);
+    const active = RefreshToken.generate(userId);
+    used.revoke();
+    await repository.save(used);
+    await repository.save(active);
+
+    await repository.revokeAllForUser(userId);
+
+    assert.equal(await repository.findByValue(active.value), null);
+    assert.equal((await repository.findByValue(used.value))?.isRevoked(), true);
+  });
 });

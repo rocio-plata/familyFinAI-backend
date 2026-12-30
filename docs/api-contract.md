@@ -69,7 +69,7 @@ Todas las respuestas de error (`4xx` y `5xx`) retornan una carga útil JSON con 
   Authorization: Bearer <accessToken>
   ```
 - **Refresh Token**: Token opaco aleatorio de 256 bits; el servidor guarda solo su huella SHA-256.
-  - `register` y `login` emiten el refresh token; se renueva con `POST /auth/refresh` y `POST /auth/logout` revoca todos los del usuario.
+  - `register` y `login` emiten el refresh token; se renueva con `POST /auth/refresh` y `POST /auth/logout` cierra todas las sesiones del usuario. Presentar después el token de una sesión cerrada responde `401 AUTH.INVALID_REFRESH_TOKEN`, sin tratarlo como un robo.
   - La web usa las rutas `/auth/web/*`, con el refresh token en una cookie y un cierre de sesión solo del navegador.
   - **Rotación estricta**: cada refresco invalida el token actual y emite un nuevo par de tokens (`accessToken` y `refreshToken`).
   - **Cierre efectivo**: cerrar sesión (en la app o la web) o detectar un posible robo invalida al
