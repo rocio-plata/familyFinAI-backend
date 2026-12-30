@@ -133,7 +133,7 @@ describe("UpdateCategoryUseCase", () => {
     assert.equal(updated.name.toString(), "Alimentación");
   });
 
-  test("quita el color cuando recibe null", async () => {
+  test("al recibir null vuelve al color automático", async () => {
     category.updateColor(CategoryColor.of("teal_500"));
 
     const updated = await useCase.execute({
@@ -143,7 +143,7 @@ describe("UpdateCategoryUseCase", () => {
       newColor: null,
     });
 
-    assert.equal(updated.color, null);
+    assert.equal(updated.color?.toString(), "sage");
   });
 
   test("conserva el color cuando no se envía newColor", async () => {
@@ -267,5 +267,26 @@ describe("UpdateCategoryUseCase", () => {
         }),
       InsufficientRoleError,
     );
+  });
+
+  test("al quitar el color asigna el que toca por su posición actual", async () => {
+    const other = Category.create(
+      familyId,
+      FinancialItemType.Expense,
+      CategoryName.of("Casa"),
+      undefined,
+      CategoryColor.of("teal"),
+      1,
+    );
+    categoryRepository.add(other);
+
+    const updated = await useCase.execute({
+      familyId,
+      requestedBy: ownerId,
+      categoryId: other.id,
+      newColor: null,
+    });
+
+    assert.equal(updated.color?.toString(), "amber");
   });
 });

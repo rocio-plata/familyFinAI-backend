@@ -92,17 +92,6 @@ describe("CreateCategoryUseCase", () => {
     assert.ok(persisted?.color?.equals(color));
   });
 
-  test("crea la categoría sin color cuando no se recibe uno", async () => {
-    const category = await useCase.execute({
-      familyId,
-      requestedBy: ownerId,
-      type: FinancialItemType.Expense,
-      name: CategoryName.of("Alimentación"),
-    });
-
-    assert.equal(category.color, null);
-  });
-
   test("asigna el type recibido a la categoría creada", async () => {
     const category = await useCase.execute({
       familyId,
@@ -267,5 +256,27 @@ describe("CreateCategoryUseCase", () => {
         }),
       InsufficientRoleError,
     );
+  });
+
+  test("sin color recibido guarda el que toca por su posición dentro del tipo", async () => {
+    const colors: string[] = [];
+    for (const name of ["Uno", "Dos", "Tres"]) {
+      const category = await useCase.execute({
+        familyId,
+        requestedBy: ownerId,
+        type: FinancialItemType.Expense,
+        name: CategoryName.of(name),
+      });
+      colors.push(category.color?.toString() ?? "sin color");
+    }
+    const income = await useCase.execute({
+      familyId,
+      requestedBy: ownerId,
+      type: FinancialItemType.Income,
+      name: CategoryName.of("Sueldo"),
+    });
+
+    assert.deepEqual(colors, ["sage", "amber", "slate"]);
+    assert.equal(income.color?.toString(), "sage");
   });
 });

@@ -7,7 +7,7 @@ import { Category } from "../../domain/entities/category.js";
 import { DuplicateCategoryNameError } from "../../domain/errors/duplicate-category-name.error.js";
 import { InsufficientRoleError } from "../../domain/errors/insufficient-role.error.js";
 import type { CategoryRepository } from "../../domain/repositories/category.repository.js";
-import type { CategoryColor } from "../../domain/value-objects/category-color.js";
+import { CategoryColor } from "../../domain/value-objects/category-color.js";
 import type { CategoryIcon } from "../../domain/value-objects/category-icon.js";
 import type { CategoryName } from "../../domain/value-objects/category-name.js";
 import type { FinancialItemType } from "../../domain/value-objects/financial-item-type.js";
@@ -53,7 +53,7 @@ class CreateCategoryUseCase {
       input.type,
       input.name,
       input.icon,
-      input.color,
+      input.color ?? CategoryColor.forPosition(sameType.length),
       sameType.length,
     );
 

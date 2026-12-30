@@ -4,6 +4,7 @@ import type { EventBus } from "../../../../platform/events/event-bus.js";
 import type { FamilyCreated } from "../../../family-access/domain/events/family-created.event.js";
 import { Category } from "../../domain/entities/category.js";
 import type { CategoryRepository } from "../../domain/repositories/category.repository.js";
+import { CategoryColor } from "../../domain/value-objects/category-color.js";
 import { CategoryName } from "../../domain/value-objects/category-name.js";
 import { FinancialItemType } from "../../domain/value-objects/financial-item-type.js";
 
@@ -60,7 +61,7 @@ class CreateDefaultCategoriesOnFamilyCreatedEventHandler {
           type,
           categoryName,
           undefined,
-          undefined,
+          CategoryColor.forPosition(displayOrder),
           displayOrder,
         );
         await this.categoryRepository.save(category);
