@@ -78,4 +78,29 @@ describe("CreateDefaultCategoriesOnFamilyCreatedEventHandler", () => {
     const categories = await categoryRepository.findByFamilyId(familyId);
     assert.equal(categories.length, 12);
   });
+
+  test("cada categoría por defecto nace con su color, por posición dentro del tipo", async () => {
+    const familyId = FamilyId.generate();
+
+    await handler.handle(new FamilyCreated(familyId, UserId.generate()));
+
+    const categories = await categoryRepository.findByFamilyId(familyId);
+    const colorsOf = (type: FinancialItemType) =>
+      categories
+        .filter((c) => c.type === type)
+        .sort((a, b) => a.displayOrder - b.displayOrder)
+        .map((c) => c.color?.toString());
+    assert.deepEqual(colorsOf(FinancialItemType.Expense), [
+      "sage",
+      "amber",
+      "slate",
+      "coral",
+      "plum",
+      "olive",
+      "ocean",
+      "rose",
+      "sand",
+    ]);
+    assert.deepEqual(colorsOf(FinancialItemType.Income), ["sage", "amber", "slate"]);
+  });
 });

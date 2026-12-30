@@ -1042,7 +1042,7 @@ paths:
                 type: { $ref: '#/components/schemas/ItemType' }
                 name: { type: string, minLength: 1 }
                 icon: { type: string }
-                color: { type: string, minLength: 1, maxLength: 40 }
+                color: { type: string, minLength: 1, maxLength: 40, description: 'Si se omite, se guarda el que toca por la posicion dentro del tipo' }
       responses:
         '201':
           description: Categoria creada
@@ -1090,7 +1090,7 @@ paths:
               properties:
                 newName: { type: string, minLength: 1 }
                 newIcon: { type: [string, 'null'] }
-                newColor: { type: [string, 'null'], minLength: 1, maxLength: 40 }
+                newColor: { type: [string, 'null'], minLength: 1, maxLength: 40, description: 'null vuelve al color automatico' }
       responses:
         '200':
           description: Categoria actualizada

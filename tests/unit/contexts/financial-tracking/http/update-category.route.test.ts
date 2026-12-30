@@ -117,7 +117,7 @@ describe("PATCH /families/:familyId/categories/:categoryId", () => {
     assert.equal(JSON.parse(response.body).color, "teal_500");
   });
 
-  test("quita el color enviando null", async () => {
+  test("al quitar el color con null vuelve al automático", async () => {
     const assignResponse = await app.inject({
       method: "PATCH",
       url: `/families/${familyId}/categories/${categoryId}`,
@@ -134,7 +134,7 @@ describe("PATCH /families/:familyId/categories/:categoryId", () => {
     });
 
     assert.equal(response.statusCode, 200);
-    assert.equal(JSON.parse(response.body).color, null);
+    assert.equal(JSON.parse(response.body).color, "sage");
   });
 
   test("rechaza un color vacío", async () => {

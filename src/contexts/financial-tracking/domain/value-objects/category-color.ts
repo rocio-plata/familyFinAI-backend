@@ -3,6 +3,26 @@ import { InvalidCategoryColorError } from "../errors/invalid-category-color.erro
 
 const MAX_CATEGORY_COLOR_LENGTH = 40;
 
+// las claves de la app y de la web, en su orden
+const PALETTE = [
+  "sage",
+  "amber",
+  "slate",
+  "coral",
+  "plum",
+  "olive",
+  "ocean",
+  "rose",
+  "sand",
+  "indigo",
+  "brick",
+  "teal",
+  "lavender",
+  "mustard",
+  "mauve",
+  "graphite",
+] as const;
+
 class CategoryColor {
   private constructor(private readonly value: string) {}
 
@@ -20,6 +40,14 @@ class CategoryColor {
     }
 
     return new CategoryColor(trimmed);
+  }
+
+  /**
+   * El color que le toca a una categoría por su posición entre las de su tipo. Se guarda para que
+   * reordenarlas no les cambie el color.
+   */
+  static forPosition(position: number): CategoryColor {
+    return new CategoryColor(PALETTE[position % PALETTE.length] ?? PALETTE[0]);
   }
 
   toString(): string {

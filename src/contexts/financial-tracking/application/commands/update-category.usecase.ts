@@ -7,7 +7,7 @@ import { CategoryNotFoundError } from "../../domain/errors/category-not-found.er
 import { DuplicateCategoryNameError } from "../../domain/errors/duplicate-category-name.error.js";
 import { InsufficientRoleError } from "../../domain/errors/insufficient-role.error.js";
 import type { CategoryRepository } from "../../domain/repositories/category.repository.js";
-import type { CategoryColor } from "../../domain/value-objects/category-color.js";
+import { CategoryColor } from "../../domain/value-objects/category-color.js";
 import type { CategoryIcon } from "../../domain/value-objects/category-icon.js";
 import type { CategoryId } from "../../domain/value-objects/category-id.js";
 import type { CategoryName } from "../../domain/value-objects/category-name.js";
@@ -65,13 +65,23 @@ class UpdateCategoryUseCase {
     }
 
     if (input.newColor !== undefined) {
-      category.updateColor(input.newColor);
+      // quitar el color es volver al automático: se guarda el que le toca ahora
+      category.updateColor(input.newColor ?? (await this.automaticColor(category)));
     }
 
     // 4. Persistir
     await this.categoryRepository.save(category);
 
     return category;
+  }
+
+  private async automaticColor(category: Category): Promise<CategoryColor> {
+    const familyCategories = await this.categoryRepository.findByFamilyId(category.familyId);
+    const position = familyCategories
+      .filter((other) => other.type === category.type)
+      .sort((a, b) => a.displayOrder - b.displayOrder)
+      .findIndex((other) => other.id.equals(category.id));
+    return CategoryColor.forPosition(Math.max(position, 0));
   }
 }
 

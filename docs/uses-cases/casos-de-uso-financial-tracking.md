@@ -40,7 +40,7 @@ Registra un nuevo gasto o ingreso.
 - **Errores posibles**: `InvalidMoneyError`, `InvalidTitleError`, `InvalidNoteError`, `FutureTransactionDateError`, `CategoryNotFoundError`, `CategoryNotActiveError`, `TagNotFoundError`, `TagNotActiveError`, `TagDoesNotBelongToCategoryError`.
 - **Eventos disparados**: `ItemRecorded`.
 - **Nota de diseño (reajuste tipo-categoría)**: el tipo (`Expense`/`Income`) pasó a ser una propiedad inmutable de `Category`, no un dato que el usuario elija al registrar un movimiento — evita inconsistencias como un item `Income` con categoría `"Supermercado"`. Ver `plan-ajuste-tipo-categoria.md` para el detalle completo del rediseño.
-- **Categorías por defecto**: al crearse una familia, `CreateDefaultCategoriesOnFamilyCreatedEventHandler` (consume `FamilyCreated`) crea 9 categorías `Expense` (Comestibles, Salud, Restaurantes, Servicios, Compras, Regalos, Familia, Tiempo Libre, Transporte) y 3 `Income` (Salario, Ventas, Otros). Es idempotente: no duplica una categoría si ya existe con el mismo tipo y nombre.
+- **Categorías por defecto**: al crearse una familia, `CreateDefaultCategoriesOnFamilyCreatedEventHandler` (consume `FamilyCreated`) crea 9 categorías `Expense` (Comestibles, Salud, Restaurantes, Servicios, Compras, Regalos, Familia, Tiempo Libre, Transporte) y 3 `Income` (Salario, Ventas, Otros). Es idempotente: no duplica una categoría si ya existe con el mismo tipo y nombre. Cada una nace con el color de su posición dentro del tipo; la migración `0022_category_colors` asignó el mismo criterio a las que no tenían.
 
 ---
 
@@ -106,12 +106,12 @@ Crea una categoría nueva para la familia.
 
 - **Actor**: únicamente el `Owner` de la familia. Decisión tomada para mantener la taxonomía de categorías bajo control administrativo — evita que cualquier miembro modifique una estructura compartida por toda la familia.
 - **Precondiciones**: la familia existe; quien solicita es `Owner` de esa familia; no existe ya una categoría **del mismo tipo** con el mismo nombre en la familia, sin importar su estado (`Active` o `Deprecated` — comparación case-insensitive, según la regla que definimos en `CategoryName.equals()`).
-- **Entrada**: `familyId`, `requestedBy` (UserId, del token), `type` (`Expense` | `Income`, obligatorio), `name`, `icon` (opcional), `color` (opcional). En HTTP, `icon` y `color` son claves string opacas (el color es una clave de la paleta de la app, que el backend solo guarda); si se omiten, la categoría nace con `icon = null` y `color = null`.
+- **Entrada**: `familyId`, `requestedBy` (UserId, del token), `type` (`Expense` | `Income`, obligatorio), `name`, `icon` (opcional), `color` (opcional). En HTTP, `icon` y `color` son claves string opacas (el color es una clave de la paleta de la app, que el backend solo guarda); si se omite `icon` nace con `icon = null`; si se omite `color` se guarda el que toca por su posición dentro del tipo (paleta de 16 claves, `CategoryColor.forPosition`), para que reordenar no se lo cambie.
 - **Flujo principal**:
   1. Se consulta la membresía de `requestedBy` en la familia (`GetFamilyMembershipQuery`, de `Family & Access`) y se valida que su rol sea `Owner`.
   2. Se valida `name` como `CategoryName` y, si vienen, `icon` como `CategoryIcon` y `color` como `CategoryColor` (se recortan, no pueden quedar vacíos y tienen un máximo de 40 caracteres).
   3. Se verifica que no exista otra categoría del mismo tipo con el mismo nombre, sea `Active` o `Deprecated` (una categoría de ingreso puede llamarse igual que una de gasto).
-  4. Se invoca `Category.create(familyId, type, name, icon, color, displayOrder)` con `displayOrder` = cantidad de categorías existentes del mismo tipo (queda al final); sin ícono o color, la entidad conserva `null`.
+  4. Se invoca `Category.create(familyId, type, name, icon, color, displayOrder)` con `displayOrder` = cantidad de categorías existentes del mismo tipo (queda al final); sin ícono, la entidad conserva `null`; sin color, recibe el de su posición.
   5. Se persiste.
 - **Errores posibles**: `InsufficientRoleError`, `InvalidCategoryNameError`, `InvalidCategoryIconError`, `InvalidCategoryColorError`, `DuplicateCategoryNameError`.
 - **Eventos disparados**: `CategoryCreated`.
@@ -149,7 +149,7 @@ Actualiza el nombre y/o el ícono de una categoría existente.
   2. Se busca la `Category`, validando que pertenezca a la familia.
   3. Si llega `newName`, se valida como `CategoryName` y se comprueba que no colisione con otra categoría de la familia (excluyendo a la propia).
   4. Si llega `newIcon`, se valida como `CategoryIcon` cuando es string; `null` quita el ícono.
-  5. Si llega `newColor`, se valida como `CategoryColor` cuando es string; `null` quita el color.
+  5. Si llega `newColor`, se valida como `CategoryColor` cuando es string; `null` vuelve al automático: se guarda el que le toca por su posición actual dentro del tipo.
   6. Se invoca `category.rename(newName)`, `category.updateIcon(newIcon)` y/o `category.updateColor(newColor)` solo para los campos presentes.
   7. Se persiste.
 - **Errores posibles**: `InsufficientRoleError`, `CategoryNotFoundError`, `InvalidCategoryNameError`, `InvalidCategoryIconError`, `InvalidCategoryColorError`, `DuplicateCategoryNameError`.

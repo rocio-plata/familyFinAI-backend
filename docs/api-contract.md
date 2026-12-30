@@ -797,7 +797,7 @@ Crea una nueva categoría de gastos o ingresos.
   | `type` | string | Sí | `"EXPENSE"` \| `"INCOME"` |
   | `name` | string | Sí | 1 a 50 caracteres |
   | `icon` | string | No | 1 a 40 caracteres (clave del catálogo de íconos en la app) |
-  | `color` | string | No | 1 a 40 caracteres (clave de la paleta de colores de la app; el backend solo la guarda) |
+  | `color` | string | No | 1 a 40 caracteres (clave de la paleta de la app). Si se omite, el backend guarda el que toca por la posición dentro del tipo; reordenar no lo cambia |
 - **Respuesta `201 Created`**:
   ```json
   {
@@ -867,7 +867,7 @@ Actualiza el nombre, ícono y/o color de una categoría.
   {
     "newName": "Alimentación & Bebidas",
     "newIcon": "restaurant", // o null para remover el ícono
-    "newColor": "coral_400" // o null para remover el color
+    "newColor": "coral_400" // o null para volver al color automático (el de su posición actual)
   }
   ```
 - **Respuesta `200 OK`**:

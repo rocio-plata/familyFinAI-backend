@@ -54,7 +54,7 @@ describe("POST /families/:familyId/categories", () => {
     assert.equal(body.type, "EXPENSE");
     assert.equal(body.name, "Alimentación");
     assert.equal(body.icon, null);
-    assert.equal(body.color, null);
+    assert.equal(body.color, "sage");
     assert.equal(body.status, "ACTIVE");
   });
 
