@@ -1,5 +1,5 @@
 // platform/auth/persistence/drizzle-refresh-token.repository.ts
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import type { UserId } from "../../../contexts/family-access/domain/value-objects/user-id.js";
 import { db } from "../../../platform/db/connection.js";
 import { RefreshToken } from "../refresh-token.js";
@@ -43,10 +43,10 @@ class DrizzleRefreshTokenRepository implements RefreshTokenRepository {
   }
 
   async revokeAllForUser(userId: UserId): Promise<void> {
+    // las activas se borran: presentarlas después no es un robo. Las ya rotadas se conservan
     await db
-      .update(refreshTokens)
-      .set({ revokedAt: new Date() })
-      .where(and(eq(refreshTokens.userId, userId.toString())));
+      .delete(refreshTokens)
+      .where(and(eq(refreshTokens.userId, userId.toString()), isNull(refreshTokens.revokedAt)));
   }
 }
 

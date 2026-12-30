@@ -92,7 +92,7 @@ describe("rutas de tokens", () => {
       payload: { refreshToken: tokens.refreshToken },
     });
     assert.equal(refreshResponse.statusCode, 401);
-    assert.equal(JSON.parse(refreshResponse.body).error, "AUTH.POSSIBLE_TOKEN_THEFT");
+    assert.equal(JSON.parse(refreshResponse.body).error, "AUTH.INVALID_REFRESH_TOKEN");
   });
 
   test("rechaza el cierre de sesión sin token de acceso", async () => {

@@ -20,10 +20,8 @@ class InMemoryRefreshTokenRepository implements RefreshTokenRepository {
   }
 
   async revokeAllForUser(userId: UserId): Promise<void> {
-    for (const token of this.tokens.values()) {
-      if (token.userId.equals(userId) && !token.isRevoked()) {
-        token.revoke();
-      }
+    for (const [value, token] of this.tokens) {
+      if (token.userId.equals(userId) && !token.isRevoked()) this.tokens.delete(value);
     }
   }
 }

@@ -24,9 +24,9 @@ página no puede leer y `logout` borra solo la sesión de ese navegador (`TokenS
 
 ## Pendientes
 
-- `POST /auth/logout` (app) también cierra las sesiones web. Si después una pestaña web antigua renueva con su
-  credencial revocada, se trata como robo y se cierran también las sesiones nuevas (igual que entre dos móviles).
-
+- `POST /auth/logout` (app) también cierra las sesiones web. Las sesiones activas se borran, así que
+  renovar después con una de ellas responde `AUTH.INVALID_REFRESH_TOKEN` sin afectar a las sesiones nuevas.
+  Las cerradas así antes de publicar este cambio siguen marcadas y podrían dar una última alarma de robo.
 - Cambiar la contraseña no revoca las demás sesiones (BG-01 de la spec 011 de la app).
 - `POST /auth/register` responde `409 IDENTITY.EMAIL_ALREADY_REGISTERED`, lo que permite saber si un
   correo tiene cuenta (BG-01 de la spec 003 de la app).
