@@ -313,6 +313,7 @@ function buildFinancialTrackingModule(
         deprecateCategoryUseCase: useCases.deprecateCategory,
         deprecateTagUseCase: useCases.deprecateTag,
         getCategoriesQuery: useCases.getCategories,
+        getFinancialItemQuery: useCases.getFinancialItem,
         getFinancialItemsQuery: useCases.getFinancialItems,
         getPaymentMethodsQuery: useCases.getPaymentMethods,
         getTransferLinksQuery: useCases.getTransferLinks,

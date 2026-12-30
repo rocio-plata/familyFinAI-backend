@@ -1076,6 +1076,16 @@ Consulta los movimientos registrados con filtros opcionales.
 
 ---
 
+#### `GET /families/:familyId/items/:itemId`
+Devuelve un movimiento de la familia.
+- **Autenticación**: Bearer Token + Miembro.
+- **Respuesta `200 OK`**: un `FinancialItem` con la misma forma que en la lista, incluido `transfer`.
+- **Errores posibles**:
+  - `403`: `FAMILY.NOT_A_MEMBER`.
+  - `404`: `FINANCIAL_TRACKING.FINANCIAL_ITEM_NOT_FOUND` (no existe o es de otra familia).
+
+---
+
 #### `PATCH /families/:familyId/items/:itemId`
 Actualiza datos de un movimiento existente (monto, título, nota, medio de pago, fecha).
 - **Importante**: Este endpoint **no** permite cambiar la categoría ni el tag (para reclasificar, use `/category`). `amount` y `currency` son opcionales; si se envía `currency`, se aplica al importe actualizado según las reglas monetarias vigentes.

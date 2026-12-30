@@ -529,10 +529,11 @@ de archivar o eliminar el predeterminado propio.
 
 Devuelve un movimiento de la familia por su id, o `null` si no existe o pertenece a otra familia.
 
-- **Actor**: no se expone por HTTP; es la consulta pública que usa `AI Assistance` para responder
-  un reintento de `ConfirmSuggestion` con el movimiento ya creado (idempotencia).
+- **Actor**: un miembro de la familia, por HTTP, para ver o enlazar un movimiento; y `AI Assistance`,
+  para responder un reintento de `ConfirmSuggestion` con el movimiento ya creado (idempotencia).
 - **Entrada**: `familyId`, `itemId`.
 - **Errores posibles**: ninguno propio.
+- **HTTP**: `GET /families/:familyId/items/:itemId` (miembro); responde `404 FINANCIAL_ITEM_NOT_FOUND` si la query devuelve `null`.
 
 ### 34. ReactivatePaymentMethod
 
