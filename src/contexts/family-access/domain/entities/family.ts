@@ -4,6 +4,7 @@ import type { DomainEvent } from "../../../../shared-kernel/domain/domain-event.
 import type { EmailAddress } from "../../../../shared-kernel/domain/email-address.js";
 import { AlreadyMemberError } from "../errors/already-member.error.js";
 import { CannotRemoveLastOwnerError } from "../errors/cannot-remove-last-owner.error.js";
+import { DeletionNameMismatchError } from "../errors/deletion-name-mismatch.error.js";
 import { InsufficientRoleError } from "../errors/insufficient-role.error.js";
 import { MemberNotFoundError } from "../errors/member-not-found.error.js";
 import { FamilyCreated } from "../events/family-created.event.js";
@@ -138,6 +139,12 @@ class Family {
     if (!this.findMembership(renamedBy)?.role.isOwner()) throw new InsufficientRoleError();
 
     this._name = name;
+  }
+
+  /** Confirmar exige el nombre exacto, salvo los espacios del borde. */
+  assertCanBeDeleted(confirmationName: string, deletedBy: UserId): void {
+    if (!this.findMembership(deletedBy)?.role.isOwner()) throw new InsufficientRoleError();
+    if (confirmationName.trim() !== this._name.toString()) throw new DeletionNameMismatchError();
   }
 
   addMemberFromInvitation(invitation: Invitation): void {

@@ -472,6 +472,71 @@ paths:
       responses:
         '204': { description: Orden actualizado }
 
+  /families/{familyId}:
+    patch:
+      tags: [Families]
+      summary: Cambia el nombre de la familia
+      operationId: renameFamily
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/FamilyId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 60 }
+      responses:
+        '204': { description: Nombre actualizado }
+        '400': { description: FAMILY_ACCESS.INVALID_FAMILY_NAME }
+        '403': { description: "FAMILY.NOT_A_MEMBER o FAMILY.INSUFFICIENT_ROLE (requiere OWNER)" }
+        '404': { description: FAMILY_ACCESS.FAMILY_NOT_FOUND }
+
+  /families/{familyId}/deletion-impact:
+    get:
+      tags: [Families]
+      summary: Cuenta lo que se perderia al eliminar la familia
+      operationId: getFamilyDeletionImpact
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/FamilyId' }]
+      responses:
+        '200':
+          description: Cantidades
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FamilyDeletionImpact' }
+        '403': { description: "FAMILY.NOT_A_MEMBER o FAMILY.INSUFFICIENT_ROLE (requiere OWNER)" }
+
+  /families/{familyId}/deletion:
+    post:
+      tags: [Families]
+      summary: Elimina la familia y todos sus datos
+      description: >
+        No se puede deshacer. Se borra todo o nada. La parte de la otra familia en cada
+        transferencia se conserva como un movimiento normal.
+      operationId: deleteFamily
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/FamilyId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [confirmationName]
+              properties:
+                confirmationName:
+                  type: string
+                  description: Nombre actual de la familia, con sus mayusculas y tildes
+      responses:
+        '204': { description: Familia eliminada }
+        '400': { description: HTTP.INVALID_REQUEST_BODY }
+        '403': { description: "FAMILY.NOT_A_MEMBER o FAMILY.INSUFFICIENT_ROLE (requiere OWNER)" }
+        '404': { description: FAMILY_ACCESS.FAMILY_NOT_FOUND }
+        '409': { description: FAMILY_ACCESS.DELETION_NAME_MISMATCH }
+
   /families/{familyId}/members:
     get:
       tags: [Families]
@@ -1894,6 +1959,16 @@ components:
         role: { $ref: '#/components/schemas/Role' }
         status: { type: string, enum: [PENDING] }
         expiresAt: { $ref: '#/components/schemas/DateValue' }
+    FamilyDeletionImpact:
+      type: object
+      required: [items, budgets, categories, paymentMethods, members, transfers]
+      properties:
+        items: { type: integer, minimum: 0 }
+        budgets: { type: integer, minimum: 0 }
+        categories: { type: integer, minimum: 0 }
+        paymentMethods: { type: integer, minimum: 0 }
+        members: { type: integer, minimum: 1 }
+        transfers: { type: integer, minimum: 0, description: Conservan la parte de la otra familia }
     FamilySettings:
       type: object
       required: [defaultCurrency, currencyLocked, currencyLockReasons]
@@ -1957,11 +2032,12 @@ components:
       description: Visto desde la familia de la ruta. OUT si sale dinero de ella, IN si entra
     TransferLink:
       type: object
-      required: [id, direction, counterpartFamilyName, counterpartFamilyId, linked, canManage]
+      required: [id, direction, counterpartFamilyName, counterpartFamilyDeleted, counterpartFamilyId, linked, canManage]
       properties:
         id: { $ref: '#/components/schemas/Id' }
         direction: { $ref: '#/components/schemas/TransferDirection' }
         counterpartFamilyName: { type: string }
+        counterpartFamilyDeleted: { type: boolean, description: "La otra familia se elimino; el nombre es el que tenia" }
         counterpartFamilyId: { type: [string, 'null'], format: uuid }
         linked: { type: boolean }
         canManage: { type: boolean }

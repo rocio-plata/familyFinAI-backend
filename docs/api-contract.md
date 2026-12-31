@@ -619,6 +619,59 @@ Modifica el rol de un miembro de la familia.
 
 ---
 
+#### `PATCH /families/:familyId`
+Cambia el nombre de la familia. Lo ven todos sus miembros.
+- **Autenticación**: Bearer Token + Rol `OWNER`.
+- **Request Body**: `{ "name": "Casa nueva" }`, de 1 a 60 caracteres sin contar los espacios del borde.
+- **Respuesta `204 No Content`**
+- **Errores posibles**:
+  - `400`: `FAMILY_ACCESS.INVALID_FAMILY_NAME`.
+  - `403`: `FAMILY.NOT_A_MEMBER`, `FAMILY.INSUFFICIENT_ROLE`.
+  - `404`: `FAMILY_ACCESS.FAMILY_NOT_FOUND` (se eliminó durante la petición).
+
+---
+
+#### `GET /families/:familyId/deletion-impact`
+Cuánto se perdería al eliminar la familia, para avisar antes de confirmar.
+- **Autenticación**: Bearer Token + Rol `OWNER`.
+- **Respuesta `200 OK`**:
+  ```json
+  {
+    "items": 128,
+    "budgets": 6,
+    "categories": 14,
+    "paymentMethods": 4,
+    "members": 3,
+    "transfers": 2
+  }
+  ```
+- **Campos**:
+  - `items`: movimientos, incluidas las partes de transferencias que se borran.
+  - `categories` y `paymentMethods`: también los archivados.
+  - `members`: incluye a quien consulta.
+  - `transfers`: transferencias cuya otra parte se conserva en su familia.
+- **Errores posibles**: `403 FAMILY.NOT_A_MEMBER`, `403 FAMILY.INSUFFICIENT_ROLE`.
+
+---
+
+#### `POST /families/:familyId/deletion`
+Elimina la familia y todos sus datos. **No se puede deshacer.** Se borra todo o nada.
+- **Autenticación**: Bearer Token + Rol `OWNER`, comprobado otra vez al eliminar.
+- **Request Body**: `{ "confirmationName": "Casa nueva" }`. Debe ser el nombre actual de la familia; no se
+  cuentan los espacios del borde, pero sí las mayúsculas y las tildes.
+- **Respuesta `204 No Content`**. Los demás miembros dejan de ver la familia en `GET /me/families`.
+- **Transferencias**: la parte de la otra familia se conserva como un movimiento normal, con
+  `counterpartFamilyDeleted: true` y el nombre que tenía la eliminada.
+- **Es un `POST`** porque algunos intermediarios descartan el cuerpo de un `DELETE`.
+- **El backend no impide eliminar la única familia de una persona**: lo impiden la app y la web.
+- **Errores posibles**:
+  - `400`: `HTTP.INVALID_REQUEST_BODY` (falta `confirmationName`).
+  - `403`: `FAMILY.NOT_A_MEMBER` (también si ya se eliminó), `FAMILY.INSUFFICIENT_ROLE`.
+  - `404`: `FAMILY_ACCESS.FAMILY_NOT_FOUND` (otra petición la eliminó a la vez).
+  - `409`: `FAMILY_ACCESS.DELETION_NAME_MISMATCH`.
+
+---
+
 #### `PATCH /families/:familyId/settings/currency`
 Modifica la moneda predeterminada de la familia.
 - **Autenticación**: Bearer Token + Rol `OWNER`.
@@ -1064,12 +1117,14 @@ Consulta los movimientos registrados con filtros opcionales.
     "id": "f1f2f3f4-0000-4111-8222-111122223333",
     "direction": "IN",
     "counterpartFamilyName": "Personal",
+    "counterpartFamilyDeleted": false,
     "counterpartFamilyId": null,
     "linked": true,
     "canManage": false
   }
   ```
   - `direction`: `OUT` si el dinero salió de esta familia, `IN` si entró.
+  - `counterpartFamilyDeleted`: la otra familia se eliminó. Entonces `counterpartFamilyName` es el nombre que tenía, `linked` es `false` y `canManage` es `true`.
   - `counterpartFamilyName`: nombre actual de la otra familia. `counterpartFamilyId` solo se informa a quien pertenece a las dos.
   - `linked`: las dos partes siguen unidas. Es `false` si nadie pertenece ya a las dos familias o si una parte se cambió por separado.
   - `canManage`: quien consulta puede cambiarla: con `linked` pertenece a las dos familias (rutas de 3.4.4); sin él, cada parte es un movimiento más de su familia (rutas de movimientos).
@@ -1869,7 +1924,7 @@ se mantienen en la tabla de brechas de la sección 6 y en el plan de implementac
 | --- | --- | --- |
 | Login / registro | `POST /auth/register`, `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout` | — |
 | Selector de familias | `GET /me/families`, `PUT /me/families/order`, `POST /families`, `GET /me/invitations`, `POST /invitations/:id/accept`, `POST /invitations/:id/decline` | — |
-| Gestión de familia | `GET /families/:id/members`, `GET/POST /families/:id/invitations`, `DELETE /invitations/:id`, `PATCH .../members/:id/role`, `DELETE .../members/:id`, `PATCH .../settings/currency` | — |
+| Gestión de familia | `GET /families/:id/members`, `GET/POST /families/:id/invitations`, `DELETE /invitations/:id`, `PATCH .../members/:id/role`, `DELETE .../members/:id`, `PATCH .../settings/currency`, `PATCH /families/:id`, `GET .../deletion-impact`, `POST .../deletion` | — |
 | Dashboard | `GET /families/:id/dashboard`, `GET /families/:id/categories` | B1–B3 (implementadas) |
 | Categorías | `GET/POST/PATCH/DELETE /families/:id/categories...`, tags | — |
 | Registro manual | `POST /families/:id/items`, `GET .../categories`, `GET .../payment-methods` | — |
@@ -1890,6 +1945,7 @@ Los siguientes aparecen en las descripciones de endpoints y deben permanecer sin
 
 | Código | HTTP | Cuándo | Mensaje sugerido |
 | --- | :--: | --- | --- |
+| `FAMILY_ACCESS.DELETION_NAME_MISMATCH` | 409 | El nombre escrito no es el actual de la familia que se quiere eliminar | "El nombre no coincide." |
 | `FAMILY_ACCESS.MEMBER_NOT_FOUND` | 404 | El miembro no existe en la familia | "Este miembro ya no pertenece a la familia." |
 | `FINANCIAL_TRACKING.CATEGORY_NOT_FOUND` | 404 | Categoría inexistente | "La categoría ya no existe." |
 | `FINANCIAL_TRACKING.CATEGORY_NOT_ACTIVE` | 400 | Categoría deprecada usada en un registro nuevo | "Esta categoría está archivada." |

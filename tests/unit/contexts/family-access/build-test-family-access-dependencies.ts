@@ -18,6 +18,7 @@ function buildTestFamilyAccessDependencies(
       overrides.notificationRepository ?? new InMemoryNotificationRepository(),
     userDirectory: overrides.userDirectory ?? new FakeUserDirectory(),
     eventBus: overrides.eventBus ?? new FakeEventBus(),
+    ...(overrides.familyDataStores ? { familyDataStores: overrides.familyDataStores } : {}),
     ...(overrides.financialActivity ? { financialActivity: overrides.financialActivity } : {}),
   };
 }

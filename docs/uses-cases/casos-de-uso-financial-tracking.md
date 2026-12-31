@@ -558,6 +558,10 @@ Una transferencia mueve dinero entre dos familias de una misma persona (spec 021
 `Transfer` guarda las dos familias, quién la registró y si sus partes se separaron; cada parte es un
 `FinancialItem` normal de su familia (gasto en el origen, ingreso en el destino) con `transferId`.
 
+Si una de las dos familias se elimina, la parte de la otra se conserva: `FamilyTransfersStore` separa la
+transferencia y guarda el nombre que tenía (`deletedFamilyName`), que `GetTransferLinksQuery` muestra con
+`counterpartFamilyDeleted`.
+
 **Unida o separada**: las partes están unidas mientras alguien pertenezca a las dos familias y no se haya
 cambiado una por separado. Unidas, solo se cambian con estos casos de uso. Si ya nadie pertenece a las dos,
 `UpdateFinancialItem`, `ReclassifyFinancialItem` y `DeleteFinancialItem` funcionan sobre cada parte, y el

@@ -21,6 +21,7 @@ import { DrizzleNotificationRepository } from "../contexts/family-access/infrast
 import { InMemoryFamilyRepository } from "../contexts/family-access/infrastructure/persistence/in-memory-family.repository.js";
 import { InMemoryInvitationRepository } from "../contexts/family-access/infrastructure/persistence/in-memory-invitation.repository.js";
 import { InMemoryNotificationRepository } from "../contexts/family-access/infrastructure/persistence/in-memory-notification.repository.js";
+import { FamilyTransfersStore } from "../contexts/financial-tracking/application/family-transfers.store.js";
 import { GetCategoriesQuery } from "../contexts/financial-tracking/application/queries/get-categories.query.js";
 import { GetFinancialItemsQuery } from "../contexts/financial-tracking/application/queries/get-financial-items.query.js";
 import { GetPaymentMethodsQuery } from "../contexts/financial-tracking/application/queries/get-payment-methods.query.js";
@@ -53,6 +54,7 @@ import { DrizzleSessionVersionRepository } from "./auth/persistence/drizzle-sess
 import { InMemoryRefreshTokenRepository } from "./auth/persistence/in-memory-refresh-token.repository.js";
 import { InMemorySessionVersionRepository } from "./auth/persistence/in-memory-session-version.repository.js";
 import { TokenService } from "./auth/tokens.js";
+import { buildDrizzleFamilyDataStores } from "./db/family-data-stores.js";
 import { DirectUnitOfWork, DrizzleUnitOfWork } from "./db/unit-of-work.js";
 import { InProcessEventBus } from "./events/in-process-event-bus.js";
 import { DEFAULT_RATE_LIMITS } from "./http/rate-limits.js";
@@ -148,6 +150,11 @@ const app = buildApp({
       financialItemRepository,
       budgetRepository,
     ),
+    familyDataStores: [
+      new FamilyTransfersStore(transferRepository, financialItemRepository),
+      // en memoria no se borra el resto: sin la familia, sus datos quedan inaccesibles
+      ...(usePostgres ? buildDrizzleFamilyDataStores() : []),
+    ],
   },
   identity: {
     userRepository,
