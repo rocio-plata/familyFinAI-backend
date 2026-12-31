@@ -2,7 +2,6 @@
 import assert from "node:assert/strict";
 import { after, describe, test } from "node:test";
 import { and, eq } from "drizzle-orm";
-import { FamilyId } from "../../../../../../src/contexts/family-access/domain/value-objects/family-id.js";
 import { FinancialItemType } from "../../../../../../src/contexts/financial-tracking/domain/value-objects/financial-item-type.js";
 import { PaymentMethodId } from "../../../../../../src/contexts/financial-tracking/domain/value-objects/payment-method-id.js";
 import { PaymentMethodPeriodAggregate } from "../../../../../../src/contexts/reporting/domain/entities/payment-method-period-aggregate.js";
@@ -12,6 +11,7 @@ import { db } from "../../../../../../src/platform/db/connection.js";
 import { Currency } from "../../../../../../src/shared-kernel/domain/currency.js";
 import { Money } from "../../../../../../src/shared-kernel/domain/money.js";
 import { Period } from "../../../../../../src/shared-kernel/domain/period.js";
+import { createTestFamily, deleteTestFamilies } from "../../../../test-families.js";
 
 const hasDatabase = Boolean(process.env.DATABASE_URL);
 const skip = hasDatabase ? false : "requiere DATABASE_URL";
@@ -32,11 +32,12 @@ after(async () => {
         ),
       );
   }
+  await deleteTestFamilies();
 });
 
 describe("Persistencia Drizzle de agregados de medio de pago por período (integración)", () => {
   test("guarda, acumula un movimiento y recupera el agregado", { skip }, async () => {
-    const familyId = FamilyId.generate();
+    const familyId = await createTestFamily();
     const paymentMethodId = PaymentMethodId.generate();
     const period = Period.of(2026, 3);
     const currency = Currency.of("CLP");

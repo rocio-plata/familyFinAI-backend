@@ -13,6 +13,7 @@ import {
   uuid,
   varchar,
 } from "drizzle-orm/pg-core";
+import { families } from "../../../family-access/infrastructure/persistence/schema.js";
 
 export const financialItemTypeEnum = pgEnum("financial_item_type", ["EXPENSE", "INCOME"]);
 export const categoryStatusEnum = pgEnum("category_status", ["ACTIVE", "DEPRECATED"]);
@@ -21,7 +22,9 @@ export const categories = pgTable(
   "categories",
   {
     id: uuid("id").primaryKey(),
-    familyId: uuid("family_id").notNull(),
+    familyId: uuid("family_id")
+      .notNull()
+      .references(() => families.id),
     type: financialItemTypeEnum("type").notNull(),
     name: varchar("name", { length: 50 }).notNull(),
     icon: varchar("icon", { length: 40 }),
@@ -55,7 +58,9 @@ export const paymentMethods = pgTable(
   "payment_methods",
   {
     id: uuid("id").primaryKey(),
-    familyId: uuid("family_id").notNull(),
+    familyId: uuid("family_id")
+      .notNull()
+      .references(() => families.id),
     name: varchar("name", { length: 40 }).notNull(),
     status: categoryStatusEnum("status").notNull().default("ACTIVE"),
   },
@@ -72,7 +77,9 @@ export const userPaymentMethodPreferences = pgTable(
   "user_payment_method_preferences",
   {
     userId: uuid("user_id").notNull(),
-    familyId: uuid("family_id").notNull(),
+    familyId: uuid("family_id")
+      .notNull()
+      .references(() => families.id),
     defaultPaymentMethodId: uuid("default_payment_method_id")
       .notNull()
       .references(() => paymentMethods.id),
@@ -94,6 +101,8 @@ export const transfers = pgTable(
     createdBy: uuid("created_by").notNull(),
     // no nulo: las dos partes ya se gestionan por separado y no vuelven a unirse
     separatedAt: timestamp("separated_at"),
+    // nombre que tenía la familia eliminada; no hay clave foránea para conservar su id
+    deletedFamilyName: varchar("deleted_family_name", { length: 60 }),
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },
   (table) => ({
@@ -108,7 +117,9 @@ export const financialItems = pgTable(
   "financial_items",
   {
     id: uuid("id").primaryKey(),
-    familyId: uuid("family_id").notNull(),
+    familyId: uuid("family_id")
+      .notNull()
+      .references(() => families.id),
     recordedBy: uuid("recorded_by").notNull(),
     paymentMethodId: uuid("payment_method_id")
       .notNull()

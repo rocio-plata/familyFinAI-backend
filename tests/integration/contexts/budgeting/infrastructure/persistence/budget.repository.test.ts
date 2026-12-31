@@ -5,12 +5,13 @@ import { eq } from "drizzle-orm";
 import { Budget } from "../../../../../../src/contexts/budgeting/domain/entities/budget.js";
 import { DrizzleBudgetRepository } from "../../../../../../src/contexts/budgeting/infrastructure/persistence/drizzle-budget.repository.js";
 import { budgets } from "../../../../../../src/contexts/budgeting/infrastructure/persistence/schema.js";
-import { FamilyId } from "../../../../../../src/contexts/family-access/domain/value-objects/family-id.js";
+import type { FamilyId } from "../../../../../../src/contexts/family-access/domain/value-objects/family-id.js";
 import { CategoryId } from "../../../../../../src/contexts/financial-tracking/domain/value-objects/category-id.js";
 import { db, pool } from "../../../../../../src/platform/db/connection.js";
 import { Currency } from "../../../../../../src/shared-kernel/domain/currency.js";
 import { Money } from "../../../../../../src/shared-kernel/domain/money.js";
 import { Period } from "../../../../../../src/shared-kernel/domain/period.js";
+import { createTestFamily, deleteTestFamilies } from "../../../../test-families.js";
 
 // Requiere DATABASE_URL apuntando a un Postgres real con las migraciones aplicadas.
 const skip = process.env.DATABASE_URL ? false : "requiere DATABASE_URL";
@@ -23,8 +24,8 @@ describe("DrizzleBudgetRepository (PostgreSQL)", () => {
   const repository = new DrizzleBudgetRepository();
   const familyIds: FamilyId[] = [];
 
-  function newFamilyId() {
-    const familyId = FamilyId.generate();
+  async function newFamilyId() {
+    const familyId = await createTestFamily();
     familyIds.push(familyId);
     return familyId;
   }
@@ -33,6 +34,7 @@ describe("DrizzleBudgetRepository (PostgreSQL)", () => {
     for (const familyId of familyIds.splice(0)) {
       await db.delete(budgets).where(eq(budgets.familyId, familyId.toString()));
     }
+    await deleteTestFamilies();
   });
 
   after(async () => {
@@ -40,7 +42,7 @@ describe("DrizzleBudgetRepository (PostgreSQL)", () => {
   });
 
   test("guarda, lista por mes, cambia el monto y elimina", { skip }, async () => {
-    const familyId = newFamilyId();
+    const familyId = await newFamilyId();
     const categoryId = CategoryId.generate();
     const budget = Budget.create(familyId, categoryId, december, money(1000));
     await repository.insert(budget);
@@ -61,7 +63,7 @@ describe("DrizzleBudgetRepository (PostgreSQL)", () => {
   });
 
   test("rechaza duplicados, incluso simultáneos", { skip }, async () => {
-    const familyId = newFamilyId();
+    const familyId = await newFamilyId();
     const categoryId = CategoryId.generate();
     const results = await Promise.allSettled(
       [1, 2].map((amount) =>
@@ -75,7 +77,7 @@ describe("DrizzleBudgetRepository (PostgreSQL)", () => {
   });
 
   test("la copia a un mes es todo o nada y no se repite", { skip }, async () => {
-    const familyId = newFamilyId();
+    const familyId = await newFamilyId();
     const categoryId = CategoryId.generate();
     const build = () => [
       Budget.create(familyId, categoryId, january, money(1)),
@@ -97,7 +99,7 @@ describe("DrizzleBudgetRepository (PostgreSQL)", () => {
   });
 
   test("elimina por categoría y detecta presupuestos desde un mes", { skip }, async () => {
-    const familyId = newFamilyId();
+    const familyId = await newFamilyId();
     const categoryId = CategoryId.generate();
     await repository.insert(Budget.create(familyId, categoryId, december, money(1)));
 

@@ -13,6 +13,7 @@ import {
   uuid,
   varchar,
 } from "drizzle-orm/pg-core";
+import { families } from "../../../family-access/infrastructure/persistence/schema.js";
 
 export const suggestionStatusEnum = pgEnum("suggestion_status", [
   "PENDING",
@@ -31,7 +32,9 @@ export const suggestions = pgTable(
   "suggestions",
   {
     id: uuid("id").primaryKey(),
-    familyId: uuid("family_id").notNull(),
+    familyId: uuid("family_id")
+      .notNull()
+      .references(() => families.id),
     requestedBy: uuid("requested_by").notNull(),
     source: suggestionSourceEnum("source").notNull(),
     suggestedType: suggestionTypeEnum("suggested_type").notNull(),
@@ -62,7 +65,9 @@ export const merchantCategoryHistory = pgTable(
   "merchant_category_history",
   {
     id: uuid("id").primaryKey(),
-    familyId: uuid("family_id").notNull(),
+    familyId: uuid("family_id")
+      .notNull()
+      .references(() => families.id),
     merchantName: varchar("merchant_name", { length: 100 }).notNull(),
     categoryId: uuid("category_id").notNull(),
     tagId: uuid("tag_id"),

@@ -5,6 +5,12 @@ import { resolveHttpStatus } from "./domain-error-http-status.js";
 import { TooManyRequestsError } from "./errors/too-many-requests.error.js";
 import { logSecurityEvent } from "./security-events.js";
 
+/** Se eliminó la familia mientras se guardaba algo suyo: la base rechaza la escritura. */
+function isDeletedFamilyViolation(error: Error): boolean {
+  const { code, constraint } = (error.cause ?? error) as { code?: string; constraint?: string };
+  return code === "23503" && constraint?.endsWith("_family_id_families_id_fk") === true;
+}
+
 function registerErrorHandler(app: FastifyInstance): void {
   app.setErrorHandler((error: FastifyError | DomainError, request, reply) => {
     if (error instanceof DomainError) {
@@ -24,6 +30,12 @@ function registerErrorHandler(app: FastifyInstance): void {
 
     if ("validation" in error && error.validation) {
       return reply.code(400).send({ error: "HTTP.INVALID_REQUEST_BODY", message: error.message });
+    }
+
+    if (isDeletedFamilyViolation(error)) {
+      return reply
+        .code(404)
+        .send({ error: "FAMILY_ACCESS.FAMILY_NOT_FOUND", message: "La familia ya no existe" });
     }
 
     request.log.error(error);

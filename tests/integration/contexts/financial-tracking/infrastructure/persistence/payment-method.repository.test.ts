@@ -2,7 +2,6 @@
 import assert from "node:assert/strict";
 import { after, describe, test } from "node:test";
 import { eq } from "drizzle-orm";
-import { FamilyId } from "../../../../../../src/contexts/family-access/domain/value-objects/family-id.js";
 import { UserId } from "../../../../../../src/contexts/family-access/domain/value-objects/user-id.js";
 import { PaymentMethod } from "../../../../../../src/contexts/financial-tracking/domain/entities/payment-method.js";
 import { UserPaymentMethodPreference } from "../../../../../../src/contexts/financial-tracking/domain/entities/user-payment-method-preference.js";
@@ -11,6 +10,7 @@ import { DrizzlePaymentMethodRepository } from "../../../../../../src/contexts/f
 import { DrizzleUserPaymentMethodPreferenceRepository } from "../../../../../../src/contexts/financial-tracking/infrastructure/persistence/drizzle-user-payment-method-preference.repository.js";
 import { paymentMethods } from "../../../../../../src/contexts/financial-tracking/infrastructure/persistence/schema.js";
 import { db, pool } from "../../../../../../src/platform/db/connection.js";
+import { createTestFamily, deleteTestFamilies } from "../../../../test-families.js";
 
 // Requiere DATABASE_URL apuntando a un Postgres real con la migración aplicada
 // (ver `npm run db:reset`). Se salta automáticamente si no está configurada.
@@ -26,12 +26,13 @@ after(async () => {
   for (const id of createdPaymentMethodIds) {
     await db.delete(paymentMethods).where(eq(paymentMethods.id, id));
   }
+  await deleteTestFamilies();
   await pool.end();
 });
 
 describe("Persistencia Drizzle de medios de pago (integración)", () => {
   test("guarda, busca y actualiza un medio de pago", { skip }, async () => {
-    const familyId = FamilyId.generate();
+    const familyId = await createTestFamily();
     const paymentMethod = PaymentMethod.create(
       familyId,
       PaymentMethodName.of("Efectivo integración"),
@@ -53,7 +54,7 @@ describe("Persistencia Drizzle de medios de pago (integración)", () => {
   });
 
   test("elimina un medio de pago", { skip }, async () => {
-    const familyId = FamilyId.generate();
+    const familyId = await createTestFamily();
     const paymentMethod = PaymentMethod.create(
       familyId,
       PaymentMethodName.of("Transferencia integración"),
@@ -66,7 +67,7 @@ describe("Persistencia Drizzle de medios de pago (integración)", () => {
   });
 
   test("guarda, actualiza y elimina la preferencia de un usuario", { skip }, async () => {
-    const familyId = FamilyId.generate();
+    const familyId = await createTestFamily();
     const userId = UserId.generate();
     const cash = PaymentMethod.create(familyId, PaymentMethodName.of("Efectivo pref"));
     const card = PaymentMethod.create(familyId, PaymentMethodName.of("Tarjeta pref"));

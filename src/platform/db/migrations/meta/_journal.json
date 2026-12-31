@@ -162,6 +162,13 @@
       "when": 1798598282874,
       "tag": "0022_category_colors",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1798717955718,
+      "tag": "0023_family_foreign_keys",
+      "breakpoints": true
     }
   ]
 }
