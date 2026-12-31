@@ -1,7 +1,7 @@
 // /src/contexts/family-access/family-access.module.ts
 import type { FastifyInstance, preHandlerHookHandler } from "fastify";
 import { requireFamilyMembership } from "../../platform/auth/require-family-membership.middleware.js";
-import type { UnitOfWork } from "../../platform/db/unit-of-work.js";
+import { DirectUnitOfWork, type UnitOfWork } from "../../platform/db/unit-of-work.js";
 import type { EventBus } from "../../platform/events/event-bus.js";
 import { AcceptInvitationUseCase } from "./application/commands/accept-invitation.usecase.js";
 import { ChangeDefaultCurrencyUseCase } from "./application/commands/change-default-currency.usecase.js";
@@ -12,6 +12,7 @@ import { InviteMemberUseCase } from "./application/commands/invite-member.usecas
 import { MarkAllNotificationsReadUseCase } from "./application/commands/mark-all-notifications-read.usecase.js";
 import { MarkNotificationReadUseCase } from "./application/commands/mark-notification-read.usecase.js";
 import { RemoveMemberUseCase } from "./application/commands/remove-member.usecase.js";
+import { RenameFamilyUseCase } from "./application/commands/rename-family.usecase.js";
 import { ReorderMyFamiliesUseCase } from "./application/commands/reorder-my-families.usecase.js";
 import { RevokeInvitationUseCase } from "./application/commands/revoke-invitation.usecase.js";
 import { CreateInvitationResponseNotificationHandler } from "./application/event-handlers/create-invitation-response-notification.handler.js";
@@ -48,6 +49,7 @@ interface FamilyAccessModuleDependencies {
 interface FamilyAccessModule {
   useCases: {
     createFamily: CreateFamilyUseCase;
+    renameFamily: RenameFamilyUseCase;
     inviteMember: InviteMemberUseCase;
     acceptInvitation: AcceptInvitationUseCase;
     revokeInvitation: RevokeInvitationUseCase;
@@ -73,8 +75,10 @@ interface FamilyAccessModule {
 }
 
 function buildFamilyAccessModule(deps: FamilyAccessModuleDependencies): FamilyAccessModule {
+  const unitOfWork = deps.unitOfWork ?? new DirectUnitOfWork();
   const useCases = {
     createFamily: new CreateFamilyUseCase(deps.familyRepository, deps.eventBus),
+    renameFamily: new RenameFamilyUseCase(deps.familyRepository, unitOfWork),
     inviteMember: new InviteMemberUseCase(
       deps.familyRepository,
       deps.invitationRepository,
@@ -85,7 +89,7 @@ function buildFamilyAccessModule(deps: FamilyAccessModuleDependencies): FamilyAc
       deps.familyRepository,
       deps.invitationRepository,
       deps.eventBus,
-      deps.unitOfWork,
+      unitOfWork,
       deps.userDirectory,
     ),
     revokeInvitation: new RevokeInvitationUseCase(deps.familyRepository, deps.invitationRepository),
@@ -157,6 +161,7 @@ function buildFamilyAccessModule(deps: FamilyAccessModuleDependencies): FamilyAc
         requireFamilyMembership: (minRole) =>
           requireFamilyMembership(useCases.getFamilyMembership, minRole),
         createFamilyUseCase: useCases.createFamily,
+        renameFamilyUseCase: useCases.renameFamily,
         inviteMemberUseCase: useCases.inviteMember,
         acceptInvitationUseCase: useCases.acceptInvitation,
         revokeInvitationUseCase: useCases.revokeInvitation,

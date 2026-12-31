@@ -8,6 +8,7 @@ import type { CreateFamilyUseCase } from "../../application/commands/create-fami
 import type { DeclineInvitationUseCase } from "../../application/commands/decline-invitation.usecase.js";
 import type { InviteMemberUseCase } from "../../application/commands/invite-member.usecase.js";
 import type { RemoveMemberUseCase } from "../../application/commands/remove-member.usecase.js";
+import type { RenameFamilyUseCase } from "../../application/commands/rename-family.usecase.js";
 import type { ReorderMyFamiliesUseCase } from "../../application/commands/reorder-my-families.usecase.js";
 import type { RevokeInvitationUseCase } from "../../application/commands/revoke-invitation.usecase.js";
 import type { GetFamiliesForUserQuery } from "../../application/queries/get-families-for-user.query.js";
@@ -26,6 +27,7 @@ interface FamilyRoutesDependencies {
   authenticate: preHandlerHookHandler;
   requireFamilyMembership: (minRole?: Role) => preHandlerHookHandler;
   createFamilyUseCase: CreateFamilyUseCase;
+  renameFamilyUseCase: RenameFamilyUseCase;
   inviteMemberUseCase: InviteMemberUseCase;
   acceptInvitationUseCase: AcceptInvitationUseCase;
   declineInvitationUseCase: DeclineInvitationUseCase;
@@ -66,6 +68,37 @@ function registerFamilyRoutes(app: FastifyInstance, deps: FamilyRoutesDependenci
         name: family.name.toString(),
         defaultCurrency: family.defaultCurrency.toString(),
       });
+    },
+  );
+
+  app.patch(
+    "/families/:familyId",
+    {
+      preHandler: [deps.authenticate, deps.requireFamilyMembership(Role.owner())],
+      schema: {
+        params: {
+          type: "object",
+          required: ["familyId"],
+          properties: { familyId: { type: "string" } },
+        },
+        body: {
+          type: "object",
+          required: ["name"],
+          properties: { name: { type: "string", minLength: 1 } },
+        },
+      },
+    },
+    async (request, reply) => {
+      const { familyId } = request.params as { familyId: string };
+      const { name } = request.body as { name: string };
+
+      await deps.renameFamilyUseCase.execute({
+        familyId: FamilyId.of(familyId),
+        name,
+        renamedBy: request.userId,
+      });
+
+      return reply.code(204).send();
     },
   );
 

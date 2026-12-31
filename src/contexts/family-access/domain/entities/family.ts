@@ -134,6 +134,12 @@ class Family {
     this._defaultCurrency = newCurrency;
   }
 
+  rename(name: FamilyName, renamedBy: UserId): void {
+    if (!this.findMembership(renamedBy)?.role.isOwner()) throw new InsufficientRoleError();
+
+    this._name = name;
+  }
+
   addMemberFromInvitation(invitation: Invitation): void {
     this.addMemberFromInvitationData(invitation.invitedUserId, invitation.role);
   }
