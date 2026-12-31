@@ -32,7 +32,7 @@ describe("GET /families/:familyId/members/me", () => {
   test("devuelve la membresía propia cuando el Owner pertenece a la familia", async () => {
     const ownerId = UserId.generate();
     const family = Family.create(FamilyName.of("Familia Pérez"), ownerId);
-    await familyRepository.save(family);
+    await familyRepository.add(family);
     const token = await jwtService.sign(ownerId);
 
     const response = await app.inject({
@@ -54,7 +54,7 @@ describe("GET /families/:familyId/members/me", () => {
     const memberId = UserId.generate();
     const family = Family.create(FamilyName.of("Familia Pérez"), ownerId);
     family.addMemberFromInvitationData(memberId, Role.member());
-    await familyRepository.save(family);
+    await familyRepository.add(family);
     const token = await jwtService.sign(memberId);
 
     const response = await app.inject({
@@ -70,7 +70,7 @@ describe("GET /families/:familyId/members/me", () => {
 
   test("rechaza sin token de autenticación", async () => {
     const family = Family.create(FamilyName.of("Familia Pérez"), UserId.generate());
-    await familyRepository.save(family);
+    await familyRepository.add(family);
 
     const response = await app.inject({
       method: "GET",
@@ -83,7 +83,7 @@ describe("GET /families/:familyId/members/me", () => {
   test("rechaza con 403 si el usuario no pertenece a la familia", async () => {
     const ownerId = UserId.generate();
     const family = Family.create(FamilyName.of("Familia Pérez"), ownerId);
-    await familyRepository.save(family);
+    await familyRepository.add(family);
     const outsiderId = UserId.generate();
     const token = await jwtService.sign(outsiderId);
 

@@ -35,7 +35,7 @@ describe("GET /families/:familyId/members", () => {
     const memberId = UserId.generate();
     const family = Family.create(FamilyName.of("Familia Pérez"), ownerId);
     family.addMemberFromInvitationData(memberId, Role.member());
-    await familyRepository.save(family);
+    await familyRepository.add(family);
     const token = await jwtService.sign(ownerId);
 
     const response = await app.inject({
@@ -52,7 +52,7 @@ describe("GET /families/:familyId/members", () => {
   test("rechaza con 403 si el usuario no pertenece a la familia", async () => {
     const ownerId = UserId.generate();
     const family = Family.create(FamilyName.of("Familia Pérez"), ownerId);
-    await familyRepository.save(family);
+    await familyRepository.add(family);
 
     const outsiderId = UserId.generate();
     const token = await jwtService.sign(outsiderId);
@@ -68,7 +68,7 @@ describe("GET /families/:familyId/members", () => {
 
   test("rechaza con 401 sin token", async () => {
     const family = Family.create(FamilyName.of("Familia Pérez"), UserId.generate());
-    await familyRepository.save(family);
+    await familyRepository.add(family);
 
     const response = await app.inject({
       method: "GET",

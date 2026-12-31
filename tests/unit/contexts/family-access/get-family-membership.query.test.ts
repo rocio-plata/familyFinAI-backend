@@ -22,7 +22,7 @@ describe("GetFamilyMembershipQuery", () => {
     ownerId = UserId.generate();
     family = Family.create(FamilyName.of("Familia Pérez"), ownerId);
     family.pullDomainEvents();
-    await familyRepository.save(family);
+    await familyRepository.add(family);
   });
 
   test("devuelve la membresía cuando el usuario pertenece a la familia", async () => {

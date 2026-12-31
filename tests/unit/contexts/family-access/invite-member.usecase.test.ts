@@ -45,7 +45,7 @@ describe("InviteMemberUseCase", () => {
 
     ownerId = UserId.generate();
     family = Family.create(FamilyName.of("Familia Pérez"), ownerId);
-    await familyRepository.save(family);
+    await familyRepository.add(family);
   });
 
   test("crea una invitación pendiente cuando el email no tiene cuenta previa", async () => {
@@ -85,7 +85,7 @@ describe("InviteMemberUseCase", () => {
     const email = EmailAddress.of("yamiembro@ejemplo.com");
     userDirectory.registerUser(email, existingUserId);
     family.addMemberFromInvitationData(existingUserId, Role.member()); // helper de test, ver nota abajo
-    await familyRepository.save(family);
+    await familyRepository.add(family);
 
     await assert.rejects(
       () =>
@@ -113,7 +113,7 @@ describe("InviteMemberUseCase", () => {
   test("rechaza si quien invita no tiene rol suficiente", async () => {
     const nonOwnerId = UserId.generate();
     family.addMemberFromInvitationData(nonOwnerId, Role.member());
-    await familyRepository.save(family);
+    await familyRepository.add(family);
 
     const email = EmailAddress.of("nuevo@ejemplo.com");
 
@@ -186,7 +186,7 @@ describe("InviteMemberUseCase", () => {
 
   test("permite invitar el mismo email a otra familia", async () => {
     const otherFamily = Family.create(FamilyName.of("Otra"), ownerId);
-    await familyRepository.save(otherFamily);
+    await familyRepository.add(otherFamily);
     const email = EmailAddress.of("nuevo@ejemplo.com");
     await useCase.execute({ familyId: family.id, email, role: Role.member(), invitedBy: ownerId });
 

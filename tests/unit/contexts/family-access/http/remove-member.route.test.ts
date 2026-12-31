@@ -34,7 +34,7 @@ describe("DELETE /families/:familyId/members/:memberId", () => {
     const memberId = UserId.generate();
     const family = Family.create(FamilyName.of("Familia Pérez"), ownerId);
     family.addMemberFromInvitationData(memberId, Role.member());
-    await familyRepository.save(family);
+    await familyRepository.add(family);
     const token = await jwtService.sign(ownerId);
 
     const response = await app.inject({
@@ -54,7 +54,7 @@ describe("DELETE /families/:familyId/members/:memberId", () => {
     const memberId = UserId.generate();
     const family = Family.create(FamilyName.of("Familia Pérez"), ownerId);
     family.addMemberFromInvitationData(memberId, Role.member());
-    await familyRepository.save(family);
+    await familyRepository.add(family);
 
     const response = await app.inject({
       method: "DELETE",
@@ -71,7 +71,7 @@ describe("DELETE /families/:familyId/members/:memberId", () => {
     const family = Family.create(FamilyName.of("Familia Pérez"), ownerId);
     family.addMemberFromInvitationData(nonOwnerId, Role.member());
     family.addMemberFromInvitationData(targetId, Role.member());
-    await familyRepository.save(family);
+    await familyRepository.add(family);
     const token = await jwtService.sign(nonOwnerId);
 
     const response = await app.inject({
@@ -88,7 +88,7 @@ describe("DELETE /families/:familyId/members/:memberId", () => {
     const targetId = UserId.generate();
     const family = Family.create(FamilyName.of("Familia Pérez"), ownerId);
     family.addMemberFromInvitationData(targetId, Role.member());
-    await familyRepository.save(family);
+    await familyRepository.add(family);
     const outsiderId = UserId.generate();
     const token = await jwtService.sign(outsiderId);
 
@@ -104,7 +104,7 @@ describe("DELETE /families/:familyId/members/:memberId", () => {
   test("devuelve 400 si se intenta remover al último Owner", async () => {
     const ownerId = UserId.generate();
     const family = Family.create(FamilyName.of("Familia Pérez"), ownerId);
-    await familyRepository.save(family);
+    await familyRepository.add(family);
     const token = await jwtService.sign(ownerId);
 
     const response = await app.inject({
@@ -119,7 +119,7 @@ describe("DELETE /families/:familyId/members/:memberId", () => {
   test("devuelve 404 si el miembro a remover no existe en la familia", async () => {
     const ownerId = UserId.generate();
     const family = Family.create(FamilyName.of("Familia Pérez"), ownerId);
-    await familyRepository.save(family);
+    await familyRepository.add(family);
     const token = await jwtService.sign(ownerId);
 
     const response = await app.inject({
@@ -134,7 +134,7 @@ describe("DELETE /families/:familyId/members/:memberId", () => {
   test("rechaza un identificador de miembro inválido", async () => {
     const ownerId = UserId.generate();
     const family = Family.create(FamilyName.of("Familia Pérez"), ownerId);
-    await familyRepository.save(family);
+    await familyRepository.add(family);
     const token = await jwtService.sign(ownerId);
 
     const response = await app.inject({
@@ -164,7 +164,7 @@ describe("DELETE /families/:familyId/members/:memberId", () => {
     const memberId = UserId.generate();
     const family = Family.create(FamilyName.of("Familia Pérez"), ownerId);
     family.addMemberFromInvitationData(memberId, Role.member());
-    await familyRepository.save(family);
+    await familyRepository.add(family);
     const token = await jwtService.sign(memberId);
 
     const response = await app.inject({
@@ -181,7 +181,7 @@ describe("DELETE /families/:familyId/members/:memberId", () => {
   test("devuelve CANNOT_REMOVE_LAST_OWNER si el único Owner sale de la familia", async () => {
     const ownerId = UserId.generate();
     const family = Family.create(FamilyName.of("Familia Pérez"), ownerId);
-    await familyRepository.save(family);
+    await familyRepository.add(family);
     const token = await jwtService.sign(ownerId);
 
     const response = await app.inject({

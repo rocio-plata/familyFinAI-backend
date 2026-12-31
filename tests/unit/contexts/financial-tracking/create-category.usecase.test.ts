@@ -45,7 +45,7 @@ describe("CreateCategoryUseCase", () => {
     family.addMemberFromInvitationData(memberId, Role.member());
     family.pullDomainEvents();
     familyId = family.id;
-    await familyRepository.save(family);
+    await familyRepository.add(family);
   });
 
   test("crea una categoría nueva cuando la solicita un Owner", async () => {
@@ -194,7 +194,7 @@ describe("CreateCategoryUseCase", () => {
     const otherOwnerId = UserId.generate();
     const otherFamily = Family.create(FamilyName.of("Familia González"), otherOwnerId);
     otherFamily.pullDomainEvents();
-    await familyRepository.save(otherFamily);
+    await familyRepository.add(otherFamily);
     const existing = Category.create(
       otherFamily.id,
       FinancialItemType.Expense,

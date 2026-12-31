@@ -32,7 +32,7 @@ describe("Persistencia Drizzle de invitaciones (integración)", () => {
   test("guarda, busca y actualiza el estado de una invitación", { skip }, async () => {
     const family = Family.create(FamilyName.of("Familia con invitación"), UserId.generate());
     createdFamilyIds.push(family.id.toString());
-    await familyRepository.save(family);
+    await familyRepository.add(family);
 
     const invitation = Invitation.create(
       family.id,

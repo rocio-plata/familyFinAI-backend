@@ -44,7 +44,7 @@ describe("POST /families/:familyId/invitations", () => {
   test("crea una invitación cuando quien ejecuta es Owner", async () => {
     const ownerId = UserId.generate();
     const family = Family.create(FamilyName.of("Familia Pérez"), ownerId);
-    await familyRepository.save(family);
+    await familyRepository.add(family);
     const token = await jwtService.sign(ownerId);
 
     const response = await app.inject({
@@ -65,7 +65,7 @@ describe("POST /families/:familyId/invitations", () => {
   test("persiste la invitación", async () => {
     const ownerId = UserId.generate();
     const family = Family.create(FamilyName.of("Familia Pérez"), ownerId);
-    await familyRepository.save(family);
+    await familyRepository.add(family);
     const token = await jwtService.sign(ownerId);
 
     const response = await app.inject({
@@ -83,7 +83,7 @@ describe("POST /families/:familyId/invitations", () => {
   test("rechaza sin token de autenticación", async () => {
     const ownerId = UserId.generate();
     const family = Family.create(FamilyName.of("Familia Pérez"), ownerId);
-    await familyRepository.save(family);
+    await familyRepository.add(family);
 
     const response = await app.inject({
       method: "POST",
@@ -99,7 +99,7 @@ describe("POST /families/:familyId/invitations", () => {
     const memberId = UserId.generate();
     const family = Family.create(FamilyName.of("Familia Pérez"), ownerId);
     family.addMemberFromInvitationData(memberId, Role.member());
-    await familyRepository.save(family);
+    await familyRepository.add(family);
     const token = await jwtService.sign(memberId);
 
     const response = await app.inject({
@@ -115,7 +115,7 @@ describe("POST /families/:familyId/invitations", () => {
   test("rechaza con 403 si quien ejecuta no pertenece a la familia", async () => {
     const ownerId = UserId.generate();
     const family = Family.create(FamilyName.of("Familia Pérez"), ownerId);
-    await familyRepository.save(family);
+    await familyRepository.add(family);
     const outsiderId = UserId.generate();
     const token = await jwtService.sign(outsiderId);
 
@@ -134,7 +134,7 @@ describe("POST /families/:familyId/invitations", () => {
     const existingMemberId = UserId.generate();
     const family = Family.create(FamilyName.of("Familia Pérez"), ownerId);
     family.addMemberFromInvitationData(existingMemberId, Role.member());
-    await familyRepository.save(family);
+    await familyRepository.add(family);
     userDirectory.registerUser(EmailAddress.of("existente@test.com"), existingMemberId);
     const token = await jwtService.sign(ownerId);
 
@@ -151,7 +151,7 @@ describe("POST /families/:familyId/invitations", () => {
   test("rechaza un email con formato inválido", async () => {
     const ownerId = UserId.generate();
     const family = Family.create(FamilyName.of("Familia Pérez"), ownerId);
-    await familyRepository.save(family);
+    await familyRepository.add(family);
     const token = await jwtService.sign(ownerId);
 
     const response = await app.inject({
@@ -167,7 +167,7 @@ describe("POST /families/:familyId/invitations", () => {
   test("rechaza un body sin email", async () => {
     const ownerId = UserId.generate();
     const family = Family.create(FamilyName.of("Familia Pérez"), ownerId);
-    await familyRepository.save(family);
+    await familyRepository.add(family);
     const token = await jwtService.sign(ownerId);
 
     const response = await app.inject({

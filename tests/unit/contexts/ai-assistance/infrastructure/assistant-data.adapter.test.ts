@@ -48,7 +48,7 @@ describe("FinancialDataAssistantAdapter", () => {
     items = new InMemoryFinancialItemRepository();
     budgets = new InMemoryBudgetRepository();
     family = Family.create(FamilyName.of("Casa"), owner);
-    await familyRepository.save(family);
+    await familyRepository.add(family);
     food = Category.create(family.id, FinancialItemType.Expense, CategoryName.of("Comida"));
     archived = Category.create(family.id, FinancialItemType.Expense, CategoryName.of("Antigua"));
     archived.deprecate();

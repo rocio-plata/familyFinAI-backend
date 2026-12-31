@@ -38,7 +38,7 @@ describe("DELETE /families/:familyId/items/:itemId", () => {
     const family = Family.create(FamilyName.of("Familia Pérez"), ownerId);
     family.addMemberFromInvitationData(memberId, Role.member());
     family.pullDomainEvents();
-    await familyRepository.save(family);
+    await familyRepository.add(family);
 
     const item = FinancialItem.create({
       familyId: family.id,
@@ -82,7 +82,7 @@ describe("DELETE /families/:familyId/items/:itemId", () => {
     const jwtService = new FakeJwtService();
     const otherOwnerId = UserId.generate();
     const otherFamily = Family.create(FamilyName.of("Otra familia"), otherOwnerId);
-    await familyRepository.save(otherFamily);
+    await familyRepository.add(otherFamily);
 
     const response = await app.inject({
       method: "DELETE",

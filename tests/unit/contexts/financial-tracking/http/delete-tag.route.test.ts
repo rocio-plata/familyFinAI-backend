@@ -47,7 +47,7 @@ describe("DELETE /families/:familyId/categories/:categoryId/tags/:tagId", () => 
     const family = Family.create(FamilyName.of("Familia Pérez"), ownerId);
     family.addMemberFromInvitationData(memberId, Role.member());
     family.pullDomainEvents();
-    await familyRepository.save(family);
+    await familyRepository.add(family);
 
     const category = Category.create(
       family.id,

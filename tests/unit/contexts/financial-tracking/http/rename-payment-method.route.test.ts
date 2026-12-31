@@ -30,7 +30,7 @@ describe("PATCH /families/:familyId/payment-methods/:paymentMethodId", () => {
     paymentMethodRepository = new InMemoryPaymentMethodRepository();
     const family = Family.create(FamilyName.of("Familia Pérez"), ownerId);
     family.pullDomainEvents();
-    await familyRepository.save(family);
+    await familyRepository.add(family);
 
     const paymentMethod = PaymentMethod.create(family.id, PaymentMethodName.of("Efectivo"));
     await paymentMethodRepository.save(paymentMethod);

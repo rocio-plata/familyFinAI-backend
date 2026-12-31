@@ -66,7 +66,7 @@ describe("DELETE /invitations/:invitationId", () => {
     const { family, invitation } = await createPendingInvitation();
     const memberId = UserId.generate();
     family.addMemberFromInvitationData(memberId, Role.member());
-    await familyRepository.save(family);
+    await familyRepository.add(family);
     const token = await jwtService.sign(memberId);
 
     const response = await app.inject({
@@ -115,7 +115,7 @@ describe("DELETE /invitations/:invitationId", () => {
       EmailAddress.of("invitada@example.com"),
       Role.member(),
     );
-    await familyRepository.save(family);
+    await familyRepository.add(family);
     await invitationRepository.save(invitation);
 
     return { family, invitation, ownerId };

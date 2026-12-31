@@ -33,7 +33,7 @@ async function buildScenario() {
   const ownerId = UserId.generate();
   const recipientId = UserId.generate();
   const family = Family.create(FamilyName.of("Familia Gómez"), ownerId);
-  await familyRepository.save(family);
+  await familyRepository.add(family);
   const userDirectory = buildDirectory([
     { userId: ownerId, email: "owner@example.com", displayName: "Rocío" },
     { userId: recipientId, email: RECIPIENT_EMAIL, displayName: "Persona" },

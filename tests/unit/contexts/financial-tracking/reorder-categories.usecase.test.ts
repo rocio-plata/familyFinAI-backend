@@ -47,7 +47,7 @@ describe("ReorderCategoriesUseCase", () => {
     family.addMemberFromInvitationData(memberId, Role.member());
     family.pullDomainEvents();
     familyId = family.id;
-    await familyRepository.save(family);
+    await familyRepository.add(family);
 
     a = make(FinancialItemType.Expense, "A", 0);
     b = make(FinancialItemType.Expense, "B", 1);

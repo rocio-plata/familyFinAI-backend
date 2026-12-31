@@ -135,7 +135,7 @@ describe("GetTransferLinksQuery", () => {
     const renamed = Object.create(personal.family, {
       name: { value: FamilyName.of("Mis cuentas") },
     });
-    await familyRepository.save(renamed);
+    await familyRepository.add(renamed);
 
     const links = await query.execute({ items: [parts.own], viewerId: userId });
     assert.equal(links.get(parts.own.id.toString())?.counterpartFamilyName, "Mis cuentas");

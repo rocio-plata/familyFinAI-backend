@@ -17,7 +17,7 @@ describe("CreatePaymentMethodUseCase", () => {
     const ownerId = UserId.generate();
     const family = Family.create(FamilyName.of("Familia"), ownerId);
     const familyRepository = new InMemoryFamilyRepository();
-    await familyRepository.save(family);
+    await familyRepository.add(family);
     const paymentMethodRepository = new InMemoryPaymentMethodRepository();
     const useCase = new CreatePaymentMethodUseCase(
       paymentMethodRepository,
@@ -41,7 +41,7 @@ describe("CreatePaymentMethodUseCase", () => {
     const family = Family.create(FamilyName.of("Familia"), ownerId);
     family.addMemberFromInvitationData(memberId, Role.member());
     const familyRepository = new InMemoryFamilyRepository();
-    await familyRepository.save(family);
+    await familyRepository.add(family);
     const useCase = new CreatePaymentMethodUseCase(
       new InMemoryPaymentMethodRepository(),
       new GetFamilyMembershipQuery(familyRepository),
@@ -60,7 +60,7 @@ describe("CreatePaymentMethodUseCase", () => {
     const ownerId = UserId.generate();
     const family = Family.create(FamilyName.of("Familia"), ownerId);
     const familyRepository = new InMemoryFamilyRepository();
-    await familyRepository.save(family);
+    await familyRepository.add(family);
     const useCase = new CreatePaymentMethodUseCase(
       new InMemoryPaymentMethodRepository(),
       new GetFamilyMembershipQuery(familyRepository),
@@ -81,7 +81,7 @@ describe("CreatePaymentMethodUseCase", () => {
     const ownerId = UserId.generate();
     const family = Family.create(FamilyName.of("Familia"), ownerId);
     const familyRepository = new InMemoryFamilyRepository();
-    await familyRepository.save(family);
+    await familyRepository.add(family);
     const paymentMethodRepository = new InMemoryPaymentMethodRepository();
     const useCase = new CreatePaymentMethodUseCase(
       paymentMethodRepository,

@@ -50,7 +50,7 @@ describe("ReactivateTagUseCase", () => {
     family.addMemberFromInvitationData(memberId, Role.member());
     family.pullDomainEvents();
     familyId = family.id;
-    await familyRepository.save(family);
+    await familyRepository.add(family);
 
     category = Category.create(
       familyId,

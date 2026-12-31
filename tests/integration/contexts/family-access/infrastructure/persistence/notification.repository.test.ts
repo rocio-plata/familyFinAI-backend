@@ -31,7 +31,7 @@ after(async () => {
 async function givenNotification(recipientId: UserId, createdAt = new Date()) {
   const family = Family.create(FamilyName.of("Familia notificada"), recipientId);
   createdFamilyIds.push(family.id.toString());
-  await familyRepository.save(family);
+  await familyRepository.add(family);
   const notification = Notification.create({
     recipientId,
     type: NotificationType.InvitationDeclined,

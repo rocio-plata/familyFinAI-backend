@@ -42,7 +42,7 @@ describe("AcceptInvitationUseCase", () => {
 
     ownerId = UserId.generate();
     family = Family.create(FamilyName.of("Familia Pérez"), ownerId);
-    await familyRepository.save(family);
+    await familyRepository.add(family);
   });
 
   test("agrega al usuario como miembro de la familia con el rol de la invitación", async () => {
@@ -139,7 +139,7 @@ describe("AcceptInvitationUseCase", () => {
   test("rechaza aceptar si el usuario ya es miembro de la familia y no cambia la invitación", async () => {
     const acceptingUserId = UserId.generate();
     family.addMemberFromInvitationData(acceptingUserId, Role.member());
-    await familyRepository.save(family);
+    await familyRepository.add(family);
     const invitation = createPendingInvitation(
       family,
       EmailAddress.of("nuevo@ejemplo.com"),

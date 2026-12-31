@@ -31,13 +31,13 @@ describe("RemoveMemberUseCase", () => {
     ownerId = UserId.generate();
     family = Family.create(FamilyName.of("Familia Pérez"), ownerId);
     family.pullDomainEvents(); // limpia el FamilyCreated del setup, mismo patrón aprendido con AcceptInvitation
-    await familyRepository.save(family);
+    await familyRepository.add(family);
   });
 
   test("remueve a un miembro cuando quien ejecuta es Owner", async () => {
     const memberId = UserId.generate();
     family.addMemberFromInvitationData(memberId, Role.member());
-    await familyRepository.save(family);
+    await familyRepository.add(family);
 
     await useCase.execute({ familyId: family.id, memberId, removedBy: ownerId });
 
@@ -62,7 +62,7 @@ describe("RemoveMemberUseCase", () => {
     const targetId = UserId.generate();
     family.addMemberFromInvitationData(nonOwnerId, Role.member());
     family.addMemberFromInvitationData(targetId, Role.member());
-    await familyRepository.save(family);
+    await familyRepository.add(family);
 
     await assert.rejects(
       () => useCase.execute({ familyId: family.id, memberId: targetId, removedBy: nonOwnerId }),
@@ -88,7 +88,7 @@ describe("RemoveMemberUseCase", () => {
   test("publica el evento MemberRemoved", async () => {
     const memberId = UserId.generate();
     family.addMemberFromInvitationData(memberId, Role.member());
-    await familyRepository.save(family);
+    await familyRepository.add(family);
 
     await useCase.execute({ familyId: family.id, memberId, removedBy: ownerId });
 
@@ -99,7 +99,7 @@ describe("RemoveMemberUseCase", () => {
   test("permite que un Member salga de la familia por sí mismo", async () => {
     const memberId = UserId.generate();
     family.addMemberFromInvitationData(memberId, Role.member());
-    await familyRepository.save(family);
+    await familyRepository.add(family);
 
     await useCase.execute({ familyId: family.id, memberId, removedBy: memberId });
 
@@ -112,7 +112,7 @@ describe("RemoveMemberUseCase", () => {
   test("permite que un Owner salga si queda otro Owner", async () => {
     const otherOwnerId = UserId.generate();
     family.addMemberFromInvitationData(otherOwnerId, Role.owner());
-    await familyRepository.save(family);
+    await familyRepository.add(family);
 
     await useCase.execute({ familyId: family.id, memberId: ownerId, removedBy: ownerId });
 
@@ -125,7 +125,7 @@ describe("RemoveMemberUseCase", () => {
     const otherId = UserId.generate();
     family.addMemberFromInvitationData(memberId, Role.member());
     family.addMemberFromInvitationData(otherId, Role.member());
-    await familyRepository.save(family);
+    await familyRepository.add(family);
 
     await assert.rejects(
       () => useCase.execute({ familyId: family.id, memberId: otherId, removedBy: memberId }),

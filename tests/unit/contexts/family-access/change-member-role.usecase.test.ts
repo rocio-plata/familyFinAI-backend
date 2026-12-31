@@ -31,13 +31,13 @@ describe("ChangeMemberRoleUseCase", () => {
     ownerId = UserId.generate();
     family = Family.create(FamilyName.of("Familia Pérez"), ownerId);
     family.pullDomainEvents();
-    await familyRepository.save(family);
+    await familyRepository.add(family);
   });
 
   test("cambia el rol de un miembro cuando quien ejecuta es Owner", async () => {
     const memberId = UserId.generate();
     family.addMemberFromInvitationData(memberId, Role.member());
-    await familyRepository.save(family);
+    await familyRepository.add(family);
 
     await useCase.execute({
       familyId: family.id,
@@ -68,7 +68,7 @@ describe("ChangeMemberRoleUseCase", () => {
     const targetId = UserId.generate();
     family.addMemberFromInvitationData(nonOwnerId, Role.member());
     family.addMemberFromInvitationData(targetId, Role.member());
-    await familyRepository.save(family);
+    await familyRepository.add(family);
 
     await assert.rejects(
       () =>
@@ -111,7 +111,7 @@ describe("ChangeMemberRoleUseCase", () => {
   test("publica el evento MemberRoleChanged", async () => {
     const memberId = UserId.generate();
     family.addMemberFromInvitationData(memberId, Role.member());
-    await familyRepository.save(family);
+    await familyRepository.add(family);
 
     await useCase.execute({
       familyId: family.id,

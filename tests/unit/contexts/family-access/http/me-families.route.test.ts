@@ -28,8 +28,8 @@ describe("rutas de mis familias", () => {
     secondFamily = Family.create(FamilyName.of("Segunda familia"), userId);
     firstFamily.setMemberDisplayOrder(userId, 1);
     secondFamily.setMemberDisplayOrder(userId, 0);
-    await familyRepository.save(firstFamily);
-    await familyRepository.save(secondFamily);
+    await familyRepository.add(firstFamily);
+    await familyRepository.add(secondFamily);
 
     app = buildApp({
       jwtService,

@@ -18,7 +18,7 @@ describe("Queries de invitaciones", () => {
     const invitationRepository = new InMemoryInvitationRepository();
     const ownerId = UserId.generate();
     const family = Family.create(FamilyName.of("Familia"), ownerId);
-    await familyRepository.save(family);
+    await familyRepository.add(family);
     const invitation = Invitation.create(
       family.id,
       EmailAddress.of("USER@example.com"),
@@ -52,7 +52,7 @@ describe("Queries de invitaciones", () => {
     const invitationRepository = new InMemoryInvitationRepository();
     const ownerId = UserId.generate();
     const family = Family.create(FamilyName.of("Familia"), ownerId);
-    await familyRepository.save(family);
+    await familyRepository.add(family);
     const invitation = Invitation.create(
       family.id,
       EmailAddress.of("user@example.com"),

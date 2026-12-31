@@ -27,7 +27,7 @@ describe("POST /families/:familyId/categories", () => {
     const family = Family.create(FamilyName.of("Familia Pérez"), ownerId);
     family.addMemberFromInvitationData(memberId, Role.member());
     family.pullDomainEvents();
-    await familyRepository.save(family);
+    await familyRepository.add(family);
     familyId = family.id.toString();
     ownerAuthorization = `Bearer ${await jwtService.sign(ownerId)}`;
     memberAuthorization = `Bearer ${await jwtService.sign(memberId)}`;
