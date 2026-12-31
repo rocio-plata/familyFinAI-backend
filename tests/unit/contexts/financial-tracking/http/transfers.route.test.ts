@@ -96,6 +96,7 @@ describe("Rutas de transferencias", () => {
         id: body.id,
         direction: "OUT",
         counterpartFamilyName: "Personal",
+        counterpartFamilyDeleted: false,
         counterpartFamilyId: scenario.personal.id.toString(),
         linked: true,
         canManage: true,

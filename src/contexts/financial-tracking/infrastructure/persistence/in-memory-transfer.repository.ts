@@ -1,4 +1,6 @@
 // src/contexts/financial-tracking/infrastructure/persistence/in-memory-transfer.repository.ts
+
+import type { FamilyId } from "../../../family-access/domain/value-objects/family-id.js";
 import type { Transfer } from "../../domain/entities/transfer.js";
 import type { FinancialItemRepository } from "../../domain/repositories/financial-item.repository.js";
 import type {
@@ -39,6 +41,10 @@ class InMemoryTransferRepository implements TransferRepository {
     return ids
       .map((id) => this.transfers.get(id.toString()))
       .filter((transfer): transfer is Transfer => transfer !== undefined);
+  }
+
+  async findByFamilyIdForUpdate(familyId: FamilyId): Promise<Transfer[]> {
+    return [...this.transfers.values()].filter((transfer) => transfer.involves(familyId));
   }
 
   async findLatest(criteria: LatestTransferCriteria): Promise<Transfer | null> {

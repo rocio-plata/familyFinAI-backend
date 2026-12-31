@@ -26,6 +26,8 @@ type TransferLinkDTO = {
   /** Sentido visto desde la familia del movimiento. */
   direction: TransferDirection;
   counterpartFamilyName: string;
+  /** La otra familia ya no existe: el nombre es el que tenía al eliminarse. */
+  counterpartFamilyDeleted: boolean;
   /** Solo para quien pertenece a las dos familias; si no, nulo. */
   counterpartFamilyId: FamilyId | null;
   linked: boolean;
@@ -70,13 +72,15 @@ class GetTransferLinksQuery {
       if (!transfer) throw new TransferNotFoundError(item.transferId.toString());
       const counterpartId = transfer.counterpartOf(item.familyId);
       const counterpart = families.get(counterpartId.toString());
-      if (!counterpart) throw new FamilyNotFoundError(counterpartId);
+      const counterpartName = counterpart?.name ?? transfer.deletedFamilyName;
+      if (counterpartName === null) throw new FamilyNotFoundError(counterpartId);
 
       const access = resolveTransferAccess(transfer, families, input.viewerId);
       links.set(item.id.toString(), {
         transferId: transfer.id,
         direction: transfer.directionFor(item.familyId),
-        counterpartFamilyName: counterpart.name,
+        counterpartFamilyName: counterpartName,
+        counterpartFamilyDeleted: counterpart === undefined,
         counterpartFamilyId: access.viewerInBothFamilies ? counterpartId : null,
         linked: access.linked,
         canManage: access.canManage,

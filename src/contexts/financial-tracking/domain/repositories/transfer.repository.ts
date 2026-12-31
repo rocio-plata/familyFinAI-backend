@@ -21,6 +21,8 @@ interface TransferRepository {
   /** Como `findById`, pero la bloquea hasta que termine la transacción. */
   findByIdForUpdate(id: TransferId, tx?: TransactionClient): Promise<Transfer | null>;
   findByIds(ids: TransferId[]): Promise<Transfer[]>;
+  /** Todas las de una familia, bloqueadas en un orden fijo hasta que termine la transacción. */
+  findByFamilyIdForUpdate(familyId: FamilyId, tx?: TransactionClient): Promise<Transfer[]>;
   /** La de fecha más reciente sin separar; con la misma fecha, la última registrada. */
   findLatest(criteria: LatestTransferCriteria): Promise<Transfer | null>;
 }

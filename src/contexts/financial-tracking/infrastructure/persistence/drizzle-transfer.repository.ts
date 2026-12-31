@@ -1,7 +1,8 @@
 // src/contexts/financial-tracking/infrastructure/persistence/drizzle-transfer.repository.ts
-import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, or } from "drizzle-orm";
 import { db } from "../../../../platform/db/connection.js";
 import type { TransactionClient } from "../../../../platform/db/unit-of-work.js";
+import type { FamilyId } from "../../../family-access/domain/value-objects/family-id.js";
 import { Transfer } from "../../domain/entities/transfer.js";
 import type {
   LatestTransferCriteria,
@@ -21,6 +22,7 @@ class DrizzleTransferRepository implements TransferRepository {
         destinationFamilyId: transfer.destinationFamilyId.toString(),
         createdBy: transfer.createdBy.toString(),
         separatedAt: transfer.separatedAt,
+        deletedFamilyName: transfer.deletedFamilyName,
         createdAt: transfer.createdAt,
       })
       .onConflictDoNothing({ target: transfers.id })
@@ -31,7 +33,10 @@ class DrizzleTransferRepository implements TransferRepository {
   async save(transfer: Transfer, tx?: TransactionClient): Promise<void> {
     await (tx ?? db)
       .update(transfers)
-      .set({ separatedAt: transfer.separatedAt })
+      .set({
+        separatedAt: transfer.separatedAt,
+        deletedFamilyName: transfer.deletedFamilyName,
+      })
       .where(eq(transfers.id, transfer.id.toString()));
   }
 
@@ -68,6 +73,18 @@ class DrizzleTransferRepository implements TransferRepository {
           ids.map((id) => id.toString()),
         ),
       );
+    return rows.map((row) => Transfer.reconstitute(row));
+  }
+
+  async findByFamilyIdForUpdate(familyId: FamilyId, tx?: TransactionClient): Promise<Transfer[]> {
+    const id = familyId.toString();
+    // el mismo orden siempre: así dos familias que se eliminan a la vez no se bloquean entre sí
+    const rows = await (tx ?? db)
+      .select()
+      .from(transfers)
+      .where(or(eq(transfers.sourceFamilyId, id), eq(transfers.destinationFamilyId, id)))
+      .orderBy(asc(transfers.id))
+      .for("update");
     return rows.map((row) => Transfer.reconstitute(row));
   }
 

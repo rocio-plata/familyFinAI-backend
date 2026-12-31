@@ -82,6 +82,7 @@ describe("GetTransferLinksQuery", () => {
       destinationFamilyId: transfer.destinationFamilyId.toString(),
       createdBy: transfer.createdBy.toString(),
       separatedAt: new Date(),
+      deletedFamilyName: null,
       createdAt: transfer.createdAt,
     });
     scenario.transferRepository.findByIds = async () => [separated];
@@ -139,5 +140,26 @@ describe("GetTransferLinksQuery", () => {
 
     const links = await query.execute({ items: [parts.own], viewerId: userId });
     assert.equal(links.get(parts.own.id.toString())?.counterpartFamilyName, "Mis cuentas");
+  });
+
+  test("si la otra familia se eliminó, conserva su nombre y la parte se gestiona sola", async () => {
+    const { transfer, own } = parts;
+    transfer.markFamilyDeleted("Personal", new Date());
+    await scenario.transferRepository.save(transfer);
+    await scenario.familyRepository.delete(scenario.personal.id);
+
+    const links = await query.execute({ items: [own], viewerId: scenario.userId });
+
+    const link = links.get(own.id.toString());
+    assert.equal(link?.counterpartFamilyName, "Personal");
+    assert.equal(link?.counterpartFamilyDeleted, true);
+    assert.equal(link?.counterpartFamilyId, null);
+    assert.equal(link?.linked, false);
+    assert.equal(link?.canManage, true);
+  });
+
+  test("una familia que existe no se marca como eliminada", async () => {
+    const links = await query.execute({ items: [parts.own], viewerId: scenario.userId });
+    assert.equal(links.get(parts.own.id.toString())?.counterpartFamilyDeleted, false);
   });
 });

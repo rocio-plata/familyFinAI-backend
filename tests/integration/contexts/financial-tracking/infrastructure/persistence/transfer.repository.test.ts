@@ -288,4 +288,23 @@ describe("Persistencia Drizzle de transferencias (integración)", () => {
       .where(eq(financialItems.id, item.id.toString()));
     assert.equal(row?.transferId, null);
   });
+
+  test("guarda el nombre de la familia eliminada y encuentra las de una familia", {
+    skip,
+  }, async () => {
+    const { source, destination, transfer } = await buildTransfer();
+    await transferRepository.add(transfer);
+
+    transfer.markFamilyDeleted("Vacaciones", new Date());
+    await transferRepository.save(transfer);
+
+    for (const side of [source, destination]) {
+      const found = await unitOfWork.run((tx) =>
+        transferRepository.findByFamilyIdForUpdate(side.familyId, tx),
+      );
+      assert.equal(found.length, 1);
+      assert.equal(found[0]?.deletedFamilyName, "Vacaciones");
+      assert.ok(found[0]?.separatedAt);
+    }
+  });
 });

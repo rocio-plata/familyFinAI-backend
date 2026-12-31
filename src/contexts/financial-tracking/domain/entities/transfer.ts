@@ -20,6 +20,7 @@ type ReconstituteTransferProps = {
   destinationFamilyId: string;
   createdBy: string;
   separatedAt: Date | null;
+  deletedFamilyName: string | null;
   createdAt: Date;
 };
 
@@ -34,6 +35,7 @@ class Transfer {
     readonly destinationFamilyId: FamilyId,
     readonly createdBy: UserId,
     private _separatedAt: Date | null,
+    private _deletedFamilyName: string | null,
     readonly createdAt: Date,
   ) {}
 
@@ -48,6 +50,7 @@ class Transfer {
       isOut ? props.counterpartFamilyId : props.familyId,
       props.createdBy,
       null,
+      null,
       new Date(),
     );
   }
@@ -59,6 +62,7 @@ class Transfer {
       FamilyId.of(props.destinationFamilyId),
       UserId.of(props.createdBy),
       props.separatedAt,
+      props.deletedFamilyName,
       props.createdAt,
     );
   }
@@ -71,6 +75,17 @@ class Transfer {
   /** Las partes pasan a ser independientes para siempre: ya pueden ser distintas entre sí. */
   separate(at: Date): void {
     this._separatedAt ??= at;
+  }
+
+  /** Nombre que tenía una de las dos familias al eliminarse; nulo si ninguna se ha eliminado. */
+  get deletedFamilyName(): string | null {
+    return this._deletedFamilyName;
+  }
+
+  /** La parte de la otra familia sigue como un movimiento normal, con el nombre de la eliminada. */
+  markFamilyDeleted(name: string, at: Date): void {
+    this.separate(at);
+    this._deletedFamilyName = name;
   }
 
   involves(familyId: FamilyId): boolean {
