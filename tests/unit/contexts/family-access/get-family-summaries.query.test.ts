@@ -16,7 +16,7 @@ describe("GetFamilySummariesQuery", () => {
     const memberId = UserId.generate();
     const family = Family.create(FamilyName.of("Casa"), ownerId);
     family.addMemberFromInvitationData(memberId, Role.member());
-    await repository.save(family);
+    await repository.add(family);
 
     const missingId = FamilyId.generate();
     const summaries = await new GetFamilySummariesQuery(repository).execute({

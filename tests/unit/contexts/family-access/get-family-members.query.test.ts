@@ -23,13 +23,13 @@ describe("GetFamilyMembersQuery", () => {
 
     ownerId = UserId.generate();
     family = Family.create(FamilyName.of("Familia Pérez"), ownerId);
-    await familyRepository.save(family);
+    await familyRepository.add(family);
   });
 
   test("devuelve todos los miembros de la familia", async () => {
     const memberId = UserId.generate();
     family.addMemberFromInvitationData(memberId, Role.member());
-    await familyRepository.save(family);
+    await familyRepository.add(family);
 
     const members = await query.execute({ familyId: family.id });
 
@@ -48,7 +48,7 @@ describe("GetFamilyMembersQuery", () => {
   test("devuelve displayName y email solo para quien consulta como Owner", async () => {
     const memberId = UserId.generate();
     family.addMemberFromInvitationData(memberId, Role.member());
-    await familyRepository.save(family);
+    await familyRepository.add(family);
     const userDirectory = {
       findUserIdByEmail: async () => null,
       findProfilesByIds: async () => [
@@ -74,7 +74,7 @@ describe("GetFamilyMembersQuery", () => {
   test("oculta el email cuando quien consulta es Member y tolera perfiles ausentes", async () => {
     const memberId = UserId.generate();
     family.addMemberFromInvitationData(memberId, Role.member());
-    await familyRepository.save(family);
+    await familyRepository.add(family);
     const userDirectory = {
       findUserIdByEmail: async () => null,
       findProfilesByIds: async () => [],

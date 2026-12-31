@@ -29,7 +29,7 @@ describe("ChangeDefaultCurrencyUseCase", () => {
 
     ownerId = UserId.generate();
     family = Family.create(FamilyName.of("Familia Pérez"), ownerId);
-    await familyRepository.save(family);
+    await familyRepository.add(family);
   });
 
   test("cambia la moneda por defecto cuando quien ejecuta es Owner", async () => {
@@ -50,7 +50,7 @@ describe("ChangeDefaultCurrencyUseCase", () => {
   test("rechaza si quien ejecuta no es Owner", async () => {
     const nonOwnerId = UserId.generate();
     family.addMemberFromInvitationData(nonOwnerId, Role.member());
-    await familyRepository.save(family);
+    await familyRepository.add(family);
 
     await assert.rejects(
       () => useCase.execute({ familyId: family.id, newCurrency: "USD", changedBy: nonOwnerId }),

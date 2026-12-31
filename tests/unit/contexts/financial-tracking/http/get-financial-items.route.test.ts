@@ -39,7 +39,7 @@ describe("GET /families/:familyId/items", () => {
     const family = Family.create(FamilyName.of("Familia Pérez"), ownerId);
     family.addMemberFromInvitationData(memberId, Role.member());
     family.pullDomainEvents();
-    await familyRepository.save(family);
+    await familyRepository.add(family);
 
     expenseCategoryId = CategoryId.generate();
     expenseTagId = TagId.generate();

@@ -235,20 +235,47 @@ Lista todos los miembros de una familia, para pantallas de administración dentr
 | `MarkNotificationReadUseCase` | `POST /me/notifications/:id/read` | Idempotente; ajena o inexistente → `NotificationNotFoundError` (404); una `INVITATION_RECEIVED` propia no cambia |
 | `MarkAllNotificationsReadUseCase` | `POST /me/notifications/read-all` | Idempotente; no afecta invitaciones pendientes |
 
+## 14. RenameFamily
+
+- **Ruta**: `PATCH /families/:familyId`, solo `OWNER`.
+- **Entrada**: `familyId`, `name`, `renamedBy`.
+- **Flujo**: valida el nombre (`FamilyName`), lee la familia con bloqueo, `family.rename(...)` y la guarda.
+- **Errores**: `InvalidFamilyNameError`, `InsufficientRoleError`, `FamilyNotFoundError`.
+
+## 15. DeleteFamily
+
+- **Rutas**: `GET /families/:familyId/deletion-impact` (`GetFamilyDeletionImpactQuery`) y
+  `POST /families/:familyId/deletion` (`DeleteFamilyUseCase`), solo `OWNER`.
+- **Entrada**: `familyId`, `confirmationName`, `deletedBy`.
+- **Flujo**, en una sola transacción:
+  1. Bloquea la familia y comprueba sobre esa lectura el rol y el nombre escrito.
+  2. Cada `FamilyDataStore` borra lo de su contexto. Primero `FamilyTransfersStore`: conserva la parte de la
+     otra familia, separada y con el nombre de la eliminada, o borra la transferencia si no queda ninguna.
+  3. Borra la familia, que arrastra miembros, invitaciones y notificaciones.
+- **Escrituras simultáneas**: las tablas con `family_id` tienen clave foránea a `families`, así que nada se
+  puede guardar en una familia eliminada (`404 FAMILY_ACCESS.FAMILY_NOT_FOUND`). `FamilyRepository.save` solo
+  actualiza: un cambio que llega tarde no la vuelve a crear. Un movimiento que se guarda a la vez puede causar un
+  interbloqueo; PostgreSQL cancela una de las dos operaciones y `DeadlockRetryUnitOfWork` repite la eliminación.
+- **Errores**: `DeletionNameMismatchError`, `InsufficientRoleError`, `FamilyNotFoundError`.
+- **No publica eventos**: los datos de los demás contextos se borran en la misma transacción.
+- **Tabla nueva con datos de una familia**: necesita la clave foránea y borrarse en un `FamilyDataStore`. La prueba
+  E2E `family-deletion-flow.test.ts` recorre todas las tablas con `family_id` y falla si se olvida.
+
 ## Resumen de errores del contexto usados en estos casos de uso
 
 | Error | Casos de uso donde aparece |
 |---|---|
-| `InvalidFamilyNameError` | CreateFamily |
+| `InvalidFamilyNameError` | CreateFamily, RenameFamily |
+| `DeletionNameMismatchError` | DeleteFamily (`FAMILY_ACCESS.DELETION_NAME_MISMATCH`, 409) |
 | `InvalidEmailError` | InviteMember |
 | `AlreadyMemberError` | InviteMember, AcceptInvitation |
 | `InvitationAlreadyPendingError` | InviteMember |
-| `InsufficientRoleError` | InviteMember, RemoveMember, ChangeDefaultCurrency |
+| `InsufficientRoleError` | InviteMember, RemoveMember, ChangeDefaultCurrency, RenameFamily, DeleteFamily |
 | `CannotRemoveLastOwnerError` | RemoveMember, ChangeMemberRole |
 | `MemberNotFoundError` | RemoveMember, ChangeMemberRole |
 | `InvitationNotPendingError` | AcceptInvitation, RevokeInvitation |
 | `InvitationExpiredError` | AcceptInvitation |
-| `FamilyNotFoundError` | InviteMember, GetFamilyMembers |
+| `FamilyNotFoundError` | InviteMember, GetFamilyMembers, RenameFamily, DeleteFamily |
 | `UnsupportedCurrencyError` | ChangeDefaultCurrency |
 | `InvitationNotForUserError` | AcceptInvitation, DeclineInvitation |
 | `InvalidFamilyOrderError` | ReorderMyFamilies |

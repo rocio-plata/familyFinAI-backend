@@ -34,7 +34,7 @@ describe("PATCH /families/:familyId/members/:memberId/role", () => {
     const memberId = UserId.generate();
     const family = Family.create(FamilyName.of("Familia Pérez"), ownerId);
     family.addMemberFromInvitationData(memberId, Role.member());
-    await familyRepository.save(family);
+    await familyRepository.add(family);
     const token = await jwtService.sign(ownerId);
 
     const response = await app.inject({
@@ -55,7 +55,7 @@ describe("PATCH /families/:familyId/members/:memberId/role", () => {
     const memberId = UserId.generate();
     const family = Family.create(FamilyName.of("Familia Pérez"), ownerId);
     family.addMemberFromInvitationData(memberId, Role.member());
-    await familyRepository.save(family);
+    await familyRepository.add(family);
 
     const response = await app.inject({
       method: "PATCH",
@@ -73,7 +73,7 @@ describe("PATCH /families/:familyId/members/:memberId/role", () => {
     const family = Family.create(FamilyName.of("Familia Pérez"), ownerId);
     family.addMemberFromInvitationData(nonOwnerId, Role.member());
     family.addMemberFromInvitationData(targetId, Role.member());
-    await familyRepository.save(family);
+    await familyRepository.add(family);
     const token = await jwtService.sign(nonOwnerId);
 
     const response = await app.inject({
@@ -91,7 +91,7 @@ describe("PATCH /families/:familyId/members/:memberId/role", () => {
     const targetId = UserId.generate();
     const family = Family.create(FamilyName.of("Familia Pérez"), ownerId);
     family.addMemberFromInvitationData(targetId, Role.member());
-    await familyRepository.save(family);
+    await familyRepository.add(family);
     const outsiderId = UserId.generate();
     const token = await jwtService.sign(outsiderId);
 
@@ -108,7 +108,7 @@ describe("PATCH /families/:familyId/members/:memberId/role", () => {
   test("devuelve 400 si se intenta degradar al último Owner a Member", async () => {
     const ownerId = UserId.generate();
     const family = Family.create(FamilyName.of("Familia Pérez"), ownerId);
-    await familyRepository.save(family);
+    await familyRepository.add(family);
     const token = await jwtService.sign(ownerId);
 
     const response = await app.inject({
@@ -124,7 +124,7 @@ describe("PATCH /families/:familyId/members/:memberId/role", () => {
   test("devuelve 404 si el miembro objetivo no existe en la familia", async () => {
     const ownerId = UserId.generate();
     const family = Family.create(FamilyName.of("Familia Pérez"), ownerId);
-    await familyRepository.save(family);
+    await familyRepository.add(family);
     const token = await jwtService.sign(ownerId);
 
     const response = await app.inject({
@@ -140,7 +140,7 @@ describe("PATCH /families/:familyId/members/:memberId/role", () => {
   test("rechaza un identificador de miembro inválido", async () => {
     const ownerId = UserId.generate();
     const family = Family.create(FamilyName.of("Familia Pérez"), ownerId);
-    await familyRepository.save(family);
+    await familyRepository.add(family);
     const token = await jwtService.sign(ownerId);
 
     const response = await app.inject({
@@ -159,7 +159,7 @@ describe("PATCH /families/:familyId/members/:memberId/role", () => {
     const memberId = UserId.generate();
     const family = Family.create(FamilyName.of("Familia Pérez"), ownerId);
     family.addMemberFromInvitationData(memberId, Role.member());
-    await familyRepository.save(family);
+    await familyRepository.add(family);
     const token = await jwtService.sign(ownerId);
 
     const response = await app.inject({

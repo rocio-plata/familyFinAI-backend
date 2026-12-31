@@ -36,7 +36,7 @@ describe("buildAiAssistanceModule", () => {
     categoryRepository = new InMemoryCategoryRepository();
     family = Family.create(FamilyName.of("Casa"), owner);
     family.changeDefaultCurrency(Currency.of("USD"), owner);
-    await familyRepository.save(family);
+    await familyRepository.add(family);
     supermercado = Category.create(
       family.id,
       FinancialItemType.Expense,

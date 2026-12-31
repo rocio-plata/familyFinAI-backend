@@ -38,7 +38,7 @@ async function buildTransferScenario() {
   async function addFamily(name: string, ownerId = userId) {
     const family = Family.create(FamilyName.of(name), ownerId);
     family.pullDomainEvents();
-    await familyRepository.save(family);
+    await familyRepository.add(family);
 
     const expense = Category.create(
       family.id,

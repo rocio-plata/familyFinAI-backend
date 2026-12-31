@@ -9,6 +9,7 @@ import { IdentityUserDirectoryAdapter } from "../../src/contexts/family-access/i
 import { DrizzleFamilyRepository } from "../../src/contexts/family-access/infrastructure/persistence/drizzle-family.repository.js";
 import { DrizzleInvitationRepository } from "../../src/contexts/family-access/infrastructure/persistence/drizzle-invitation.repository.js";
 import { DrizzleNotificationRepository } from "../../src/contexts/family-access/infrastructure/persistence/drizzle-notification.repository.js";
+import { FamilyTransfersStore } from "../../src/contexts/financial-tracking/application/family-transfers.store.js";
 import { GetCategoriesQuery } from "../../src/contexts/financial-tracking/application/queries/get-categories.query.js";
 import { GetFinancialItemsQuery } from "../../src/contexts/financial-tracking/application/queries/get-financial-items.query.js";
 import { GetPaymentMethodsQuery } from "../../src/contexts/financial-tracking/application/queries/get-payment-methods.query.js";
@@ -30,6 +31,7 @@ import { JwtService } from "../../src/platform/auth/jwt.js";
 import { DrizzleRefreshTokenRepository } from "../../src/platform/auth/persistence/drizzle-refresh-token.repository.js";
 import { DrizzleSessionVersionRepository } from "../../src/platform/auth/persistence/drizzle-session-version.repository.js";
 import { TokenService } from "../../src/platform/auth/tokens.js";
+import { buildDrizzleFamilyDataStores } from "../../src/platform/db/family-data-stores.js";
 import { DrizzleUnitOfWork } from "../../src/platform/db/unit-of-work.js";
 import { InProcessEventBus } from "../../src/platform/events/in-process-event-bus.js";
 
@@ -47,6 +49,7 @@ function buildE2eApp() {
   const paymentMethodPeriodAggregateRepository =
     new DrizzlePaymentMethodPeriodAggregateRepository();
 
+  const transferRepository = new DrizzleTransferRepository();
   const budgetRepository = new DrizzleBudgetRepository();
 
   return buildApp({
@@ -66,6 +69,10 @@ function buildE2eApp() {
         financialItemRepository,
         budgetRepository,
       ),
+      familyDataStores: [
+        new FamilyTransfersStore(transferRepository, financialItemRepository),
+        ...buildDrizzleFamilyDataStores(),
+      ],
     },
     identity: {
       userRepository,
@@ -83,7 +90,7 @@ function buildE2eApp() {
       financialItemRepository,
       paymentMethodRepository,
       preferenceRepository,
-      transferRepository: new DrizzleTransferRepository(),
+      transferRepository,
       unitOfWork: new DrizzleUnitOfWork(),
       eventBus,
     },

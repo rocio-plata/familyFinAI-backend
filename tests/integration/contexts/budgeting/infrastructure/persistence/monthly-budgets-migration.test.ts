@@ -35,6 +35,11 @@ describe("Migración 0016: configuraciones recurrentes a presupuestos por mes", 
     try {
       // Todo dentro de una transacción que se revierte al terminar.
       await client.query("BEGIN");
+      await client.query("INSERT INTO families (id, name, created_by) VALUES ($1, $2, $3)", [
+        familyId,
+        "Familia de prueba",
+        randomUUID(),
+      ]);
       for (const [id, type] of [
         [food, "EXPENSE"],
         [income, "INCOME"],

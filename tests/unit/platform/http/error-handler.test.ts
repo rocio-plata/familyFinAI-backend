@@ -2,6 +2,7 @@
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { DrizzleQueryError } from "drizzle-orm";
 import { AIProviderUnavailableError } from "../../../../src/contexts/ai-assistance/domain/errors/ai-provider-unavailable.error.js";
 import { buildApp } from "../../../../src/platform/app.js";
 import { buildTestFamilyAccessDependencies } from "../../contexts/family-access/build-test-family-access-dependencies.js";
@@ -67,5 +68,38 @@ describe("error handler — errores de dominio 5xx", () => {
     assert.equal(warnings.length, 1);
     const logged = warnings[0] as { err: AIProviderUnavailableError };
     assert.equal(logged.err.cause, "Groq respondió 503");
+  });
+});
+
+describe("error handler — familia eliminada mientras se guardaba algo suyo", () => {
+  async function respondTo(constraint: string) {
+    const app = buildApp({
+      jwtService: new FakeJwtService(),
+      identity: buildTestIdentityDependencies(),
+      familyAccess: buildTestFamilyAccessDependencies(),
+      logLevel: "silent",
+    });
+    app.get("/test-foreign-key", async () => {
+      const rejected = Object.assign(new Error("violates foreign key"), {
+        code: "23503",
+        constraint,
+      });
+      throw new DrizzleQueryError("insert into financial_items", [], rejected);
+    });
+    return app.inject({ method: "GET", url: "/test-foreign-key" });
+  }
+
+  test("la clave foránea de la familia responde 404", async () => {
+    const response = await respondTo("financial_items_family_id_families_id_fk");
+
+    assert.equal(response.statusCode, 404);
+    assert.equal(JSON.parse(response.body).error, "FAMILY_ACCESS.FAMILY_NOT_FOUND");
+  });
+
+  test("las demás claves foráneas siguen siendo un error inesperado", async () => {
+    const response = await respondTo("financial_items_category_id_categories_id_fk");
+
+    assert.equal(response.statusCode, 500);
+    assert.equal(JSON.parse(response.body).error, "INTERNAL.UNEXPECTED_ERROR");
   });
 });

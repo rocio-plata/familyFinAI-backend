@@ -141,10 +141,40 @@ Este documento reúne la situación real del repositorio y clasifica cada punto 
   membresía, pero no un rol `Owner`; revisar si el producto necesita permisos más granulares.
 - Transferencias entre familias (spec 021 de la app), segunda entrega: última transferencia entre dos
   familias (BG-06), sugerencias por texto (BG-07) y su confirmación (BG-08).
+- **Antes de desplegar la migración `0023_family_foreign_keys.sql`** (spec 022 de la app) hay que comprobar que
+  producción no tiene filas de familias que no existen. Si las hay, la migración falla entera y no cambia nada; hay
+  que decidir qué hacer con ellas. Consulta de solo lectura, que debe dar 0 en todas las tablas:
+
+  ```sql
+  SELECT 'categories' AS tabla, count(*) FROM categories t WHERE NOT EXISTS (SELECT 1 FROM families f WHERE f.id = t.family_id)
+  UNION ALL
+  SELECT 'payment_methods' AS tabla, count(*) FROM payment_methods t WHERE NOT EXISTS (SELECT 1 FROM families f WHERE f.id = t.family_id)
+  UNION ALL
+  SELECT 'user_payment_method_preferences' AS tabla, count(*) FROM user_payment_method_preferences t WHERE NOT EXISTS (SELECT 1 FROM families f WHERE f.id = t.family_id)
+  UNION ALL
+  SELECT 'financial_items' AS tabla, count(*) FROM financial_items t WHERE NOT EXISTS (SELECT 1 FROM families f WHERE f.id = t.family_id)
+  UNION ALL
+  SELECT 'budgets' AS tabla, count(*) FROM budgets t WHERE NOT EXISTS (SELECT 1 FROM families f WHERE f.id = t.family_id)
+  UNION ALL
+  SELECT 'budget_configurations' AS tabla, count(*) FROM budget_configurations t WHERE NOT EXISTS (SELECT 1 FROM families f WHERE f.id = t.family_id)
+  UNION ALL
+  SELECT 'budget_period_statuses' AS tabla, count(*) FROM budget_period_statuses t WHERE NOT EXISTS (SELECT 1 FROM families f WHERE f.id = t.family_id)
+  UNION ALL
+  SELECT 'category_period_aggregates' AS tabla, count(*) FROM category_period_aggregates t WHERE NOT EXISTS (SELECT 1 FROM families f WHERE f.id = t.family_id)
+  UNION ALL
+  SELECT 'payment_method_period_aggregates' AS tabla, count(*) FROM payment_method_period_aggregates t WHERE NOT EXISTS (SELECT 1 FROM families f WHERE f.id = t.family_id)
+  UNION ALL
+  SELECT 'suggestions' AS tabla, count(*) FROM suggestions t WHERE NOT EXISTS (SELECT 1 FROM families f WHERE f.id = t.family_id)
+  UNION ALL
+  SELECT 'merchant_category_history' AS tabla, count(*) FROM merchant_category_history t WHERE NOT EXISTS (SELECT 1 FROM families f WHERE f.id = t.family_id);
+  ```
+
 - Una sugerencia de IA puede confirmarla o descartarla otro miembro que conozca su id (BG-10).
 
 ### Resuelto
 
+- [x] Cambiar el nombre y eliminar una familia (spec 022 de la app): `PATCH /families/:id`, `GET …/deletion-impact` y
+  `POST …/deletion`; claves foráneas de familia en todas las tablas y `counterpartFamilyDeleted` en las transferencias.
 - [x] Transferencias entre familias (BG-01 a BG-05): crear, leer, editar y eliminar las dos partes a la vez,
   `transfer` en `GET …/items` y protección de las rutas de movimientos. Migración `0018_family_transfers.sql`,
   que solo añade.

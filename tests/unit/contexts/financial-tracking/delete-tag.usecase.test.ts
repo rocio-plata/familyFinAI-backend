@@ -55,7 +55,7 @@ describe("DeleteTagUseCase", () => {
     family.addMemberFromInvitationData(memberId, Role.member());
     family.pullDomainEvents();
     familyId = family.id;
-    await familyRepository.save(family);
+    await familyRepository.add(family);
 
     category = Category.create(
       familyId,
@@ -91,7 +91,7 @@ describe("DeleteTagUseCase", () => {
   test("rechaza si la categoría no pertenece a la familia", async () => {
     const otherFamily = Family.create(FamilyName.of("Familia González"), ownerId);
     otherFamily.pullDomainEvents();
-    await familyRepository.save(otherFamily);
+    await familyRepository.add(otherFamily);
 
     await assert.rejects(
       () =>

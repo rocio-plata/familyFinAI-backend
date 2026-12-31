@@ -42,7 +42,7 @@ describe("PATCH /families/:familyId/items/:itemId", () => {
     family.changeDefaultCurrency(Currency.of("USD"), ownerId);
     family.addMemberFromInvitationData(memberId, Role.member());
     family.pullDomainEvents();
-    await familyRepository.save(family);
+    await familyRepository.add(family);
 
     const item = FinancialItem.create({
       familyId: family.id,

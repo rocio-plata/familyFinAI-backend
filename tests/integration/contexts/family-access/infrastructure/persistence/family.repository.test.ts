@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { after, describe, test } from "node:test";
 import { eq } from "drizzle-orm";
 import { Family } from "../../../../../../src/contexts/family-access/domain/entities/family.js";
+import { FamilyNotFoundError } from "../../../../../../src/contexts/family-access/domain/errors/family-not-found.error.js";
 import { FamilyId } from "../../../../../../src/contexts/family-access/domain/value-objects/family-id.js";
 import { FamilyName } from "../../../../../../src/contexts/family-access/domain/value-objects/family-name.js";
 import { Role } from "../../../../../../src/contexts/family-access/domain/value-objects/role.js";
@@ -30,7 +31,7 @@ describe("Persistencia Drizzle de familias (integración)", () => {
     const family = Family.create(FamilyName.of("Familia integración"), creator);
     createdFamilyIds.push(family.id.toString());
 
-    await familyRepository.save(family);
+    await familyRepository.add(family);
 
     const found = await familyRepository.findById(family.id);
     assert.ok(found);
@@ -45,7 +46,7 @@ describe("Persistencia Drizzle de familias (integración)", () => {
     const family = Family.create(FamilyName.of("Familia con miembros"), creator);
     createdFamilyIds.push(family.id.toString());
     family.addMemberFromInvitationData(newMember, Role.member());
-    await familyRepository.save(family);
+    await familyRepository.add(family);
 
     const updated = await familyRepository.findById(family.id);
     assert.equal(updated?.members.length, 2);
@@ -60,8 +61,8 @@ describe("Persistencia Drizzle de familias (integración)", () => {
     const personal = Family.create(FamilyName.of("Personal"), UserId.generate());
     personal.addMemberFromInvitationData(UserId.generate(), Role.member());
     createdFamilyIds.push(home.id.toString(), personal.id.toString());
-    await familyRepository.save(home);
-    await familyRepository.save(personal);
+    await familyRepository.add(home);
+    await familyRepository.add(personal);
 
     const found = await familyRepository.findByIds([home.id, personal.id, FamilyId.generate()]);
     const membersByName = Object.fromEntries(
@@ -69,5 +70,42 @@ describe("Persistencia Drizzle de familias (integración)", () => {
     );
     assert.deepEqual(membersByName, { Casa: 1, Personal: 2 });
     assert.deepEqual(await familyRepository.findByIds([]), []);
+  });
+
+  test("save actualiza una familia, pero no vuelve a crear una eliminada", { skip }, async () => {
+    const owner = UserId.generate();
+    const newMember = UserId.generate();
+    const family = Family.create(FamilyName.of("Familia efímera"), owner);
+    createdFamilyIds.push(family.id.toString());
+    await familyRepository.add(family);
+
+    family.addMemberFromInvitationData(newMember, Role.member());
+    await familyRepository.save(family);
+    assert.equal((await familyRepository.findById(family.id))?.members.length, 2);
+
+    await familyRepository.delete(family.id);
+    await assert.rejects(familyRepository.save(family), FamilyNotFoundError);
+    assert.equal(await familyRepository.findById(family.id), null);
+    assert.deepEqual(await familyRepository.findAllByMemberUserId(newMember), []);
+  });
+
+  test("findByIdForUpdate hace esperar a quien quiere cambiar la familia", { skip }, async () => {
+    const family = Family.create(FamilyName.of("Familia bloqueada"), UserId.generate());
+    createdFamilyIds.push(family.id.toString());
+    await familyRepository.add(family);
+
+    const steps: string[] = [];
+    let saving: Promise<void> | undefined;
+    await db.transaction(async (tx) => {
+      assert.ok(await familyRepository.findByIdForUpdate(family.id, tx));
+      saving = familyRepository.save(family).then(() => {
+        steps.push("guardada");
+      });
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      steps.push("transacción terminada");
+    });
+    await saving;
+
+    assert.deepEqual(steps, ["transacción terminada", "guardada"]);
   });
 });

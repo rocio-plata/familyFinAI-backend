@@ -30,7 +30,7 @@ describe("GET /families/:familyId/payment-methods", () => {
     const family = Family.create(FamilyName.of("Familia Pérez"), ownerId);
     family.addMemberFromInvitationData(memberId, Role.member());
     family.pullDomainEvents();
-    await familyRepository.save(family);
+    await familyRepository.add(family);
     familyId = family.id.toString();
     memberAuthorization = `Bearer ${await jwtService.sign(memberId)}`;
 

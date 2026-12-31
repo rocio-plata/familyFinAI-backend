@@ -23,6 +23,7 @@ import { TransactionDate } from "../../../../../../src/contexts/financial-tracki
 import { db } from "../../../../../../src/platform/db/connection.js";
 import { Currency } from "../../../../../../src/shared-kernel/domain/currency.js";
 import { Money } from "../../../../../../src/shared-kernel/domain/money.js";
+import { createTestFamily, deleteTestFamilies } from "../../../../test-families.js";
 
 const hasDatabase = Boolean(process.env.DATABASE_URL);
 const skip = hasDatabase ? false : "requiere DATABASE_URL";
@@ -46,12 +47,13 @@ after(async () => {
         ),
       );
   }
+  await deleteTestFamilies();
 });
 
 describe("Persistencia Drizzle de AI Assistance (integración)", () => {
   test("guarda y reconstituye una sugerencia de texto", { skip }, async () => {
     const suggestion = ExpenseSuggestion.create({
-      familyId: FamilyId.generate().toString(),
+      familyId: (await createTestFamily()).toString(),
       requestedBy: UserId.generate().toString(),
       rawInput: "Gasté $25.000 en bencina",
       suggestedType: SuggestionType.Expense,
@@ -82,7 +84,7 @@ describe("Persistencia Drizzle de AI Assistance (integración)", () => {
     ];
     for (const transfer of [null, ...transfers]) {
       const suggestion = ExpenseSuggestion.create({
-        familyId: FamilyId.generate().toString(),
+        familyId: (await createTestFamily()).toString(),
         requestedBy: UserId.generate().toString(),
         rawInput: "Pasé $25.000 a Casa",
         suggestedType: SuggestionType.Expense,
@@ -104,7 +106,7 @@ describe("Persistencia Drizzle de AI Assistance (integración)", () => {
 
   test("guarda y reconstituye una sugerencia de recibo confirmada", { skip }, async () => {
     const suggestion = ReceiptSuggestion.fromScan({
-      familyId: FamilyId.generate().toString(),
+      familyId: (await createTestFamily()).toString(),
       requestedBy: UserId.generate().toString(),
       receiptImageRef: ReceiptImageRef.create("receipts/jumbo.jpg"),
       merchantName: MerchantName.create("Jumbo"),
@@ -129,7 +131,7 @@ describe("Persistencia Drizzle de AI Assistance (integración)", () => {
     skip,
   }, async () => {
     const suggestion = ReceiptSuggestion.fromScan({
-      familyId: FamilyId.generate().toString(),
+      familyId: (await createTestFamily()).toString(),
       requestedBy: UserId.generate().toString(),
       receiptImageRef: ReceiptImageRef.create("receipts/lider.jpg"),
       merchantName: MerchantName.create("Lider"),
@@ -153,7 +155,7 @@ describe("Persistencia Drizzle de AI Assistance (integración)", () => {
   });
 
   test("hace upsert y recupera el historial por familia y comercio", { skip }, async () => {
-    const familyId = FamilyId.generate().toString();
+    const familyId = (await createTestFamily()).toString();
     const merchantName = MerchantName.create("Jumbo");
     const history = MerchantCategoryHistory.create({
       familyId,

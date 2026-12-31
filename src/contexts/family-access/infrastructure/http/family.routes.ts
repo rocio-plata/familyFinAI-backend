@@ -6,11 +6,14 @@ import type { ChangeDefaultCurrencyUseCase } from "../../application/commands/ch
 import type { ChangeMemberRoleUseCase } from "../../application/commands/change-member-role.usecase.js";
 import type { CreateFamilyUseCase } from "../../application/commands/create-family.usecase.js";
 import type { DeclineInvitationUseCase } from "../../application/commands/decline-invitation.usecase.js";
+import type { DeleteFamilyUseCase } from "../../application/commands/delete-family.usecase.js";
 import type { InviteMemberUseCase } from "../../application/commands/invite-member.usecase.js";
 import type { RemoveMemberUseCase } from "../../application/commands/remove-member.usecase.js";
+import type { RenameFamilyUseCase } from "../../application/commands/rename-family.usecase.js";
 import type { ReorderMyFamiliesUseCase } from "../../application/commands/reorder-my-families.usecase.js";
 import type { RevokeInvitationUseCase } from "../../application/commands/revoke-invitation.usecase.js";
 import type { GetFamiliesForUserQuery } from "../../application/queries/get-families-for-user.query.js";
+import type { GetFamilyDeletionImpactQuery } from "../../application/queries/get-family-deletion-impact.query.js";
 import type { GetFamilyInvitationsQuery } from "../../application/queries/get-family-invitations.query.js";
 import type { GetFamilyMembersQuery } from "../../application/queries/get-family-members.query.js";
 import type { GetFamilyMembershipQuery } from "../../application/queries/get-family-membership.query.js";
@@ -26,6 +29,9 @@ interface FamilyRoutesDependencies {
   authenticate: preHandlerHookHandler;
   requireFamilyMembership: (minRole?: Role) => preHandlerHookHandler;
   createFamilyUseCase: CreateFamilyUseCase;
+  renameFamilyUseCase: RenameFamilyUseCase;
+  deleteFamilyUseCase: DeleteFamilyUseCase;
+  getFamilyDeletionImpactQuery: GetFamilyDeletionImpactQuery;
   inviteMemberUseCase: InviteMemberUseCase;
   acceptInvitationUseCase: AcceptInvitationUseCase;
   declineInvitationUseCase: DeclineInvitationUseCase;
@@ -66,6 +72,90 @@ function registerFamilyRoutes(app: FastifyInstance, deps: FamilyRoutesDependenci
         name: family.name.toString(),
         defaultCurrency: family.defaultCurrency.toString(),
       });
+    },
+  );
+
+  app.patch(
+    "/families/:familyId",
+    {
+      preHandler: [deps.authenticate, deps.requireFamilyMembership(Role.owner())],
+      schema: {
+        params: {
+          type: "object",
+          required: ["familyId"],
+          properties: { familyId: { type: "string" } },
+        },
+        body: {
+          type: "object",
+          required: ["name"],
+          properties: { name: { type: "string", minLength: 1 } },
+        },
+      },
+    },
+    async (request, reply) => {
+      const { familyId } = request.params as { familyId: string };
+      const { name } = request.body as { name: string };
+
+      await deps.renameFamilyUseCase.execute({
+        familyId: FamilyId.of(familyId),
+        name,
+        renamedBy: request.userId,
+      });
+
+      return reply.code(204).send();
+    },
+  );
+
+  app.get(
+    "/families/:familyId/deletion-impact",
+    {
+      preHandler: [deps.authenticate, deps.requireFamilyMembership(Role.owner())],
+      schema: {
+        params: {
+          type: "object",
+          required: ["familyId"],
+          properties: { familyId: { type: "string" } },
+        },
+      },
+    },
+    async (request, reply) => {
+      const { familyId } = request.params as { familyId: string };
+      const impact = await deps.getFamilyDeletionImpactQuery.execute({
+        familyId: FamilyId.of(familyId),
+      });
+      return reply.code(200).send(impact);
+    },
+  );
+
+  // POST y no DELETE: el nombre va en el cuerpo, que algunos intermediarios descartan en un DELETE
+  app.post(
+    "/families/:familyId/deletion",
+    {
+      preHandler: [deps.authenticate, deps.requireFamilyMembership(Role.owner())],
+      schema: {
+        params: {
+          type: "object",
+          required: ["familyId"],
+          properties: { familyId: { type: "string" } },
+        },
+        body: {
+          type: "object",
+          required: ["confirmationName"],
+          properties: { confirmationName: { type: "string" } },
+        },
+      },
+    },
+    async (request, reply) => {
+      const { familyId } = request.params as { familyId: string };
+      const { confirmationName } = request.body as { confirmationName: string };
+
+      await deps.deleteFamilyUseCase.execute({
+        familyId: FamilyId.of(familyId),
+        confirmationName,
+        deletedBy: request.userId,
+      });
+
+      return reply.code(204).send();
     },
   );
 

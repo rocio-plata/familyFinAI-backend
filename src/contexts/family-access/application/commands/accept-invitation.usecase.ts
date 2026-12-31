@@ -40,7 +40,8 @@ class AcceptInvitationUseCase {
         }
       }
 
-      const family = await this.familyRepository.findById(invitation.familyId, tx);
+      // antes de escribir: si la familia se está eliminando, se espera y ya no se encuentra
+      const family = await this.familyRepository.findByIdForUpdate(invitation.familyId, tx);
       if (!family) throw new FamilyNotFoundError(invitation.familyId);
 
       if (family.findMembership(command.acceptingUserId)) {

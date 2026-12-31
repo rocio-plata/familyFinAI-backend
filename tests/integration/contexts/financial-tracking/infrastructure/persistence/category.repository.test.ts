@@ -2,7 +2,6 @@
 import assert from "node:assert/strict";
 import { after, describe, test } from "node:test";
 import { eq } from "drizzle-orm";
-import { FamilyId } from "../../../../../../src/contexts/family-access/domain/value-objects/family-id.js";
 import { Category } from "../../../../../../src/contexts/financial-tracking/domain/entities/category.js";
 import { CategoryColor } from "../../../../../../src/contexts/financial-tracking/domain/value-objects/category-color.js";
 import { CategoryIcon } from "../../../../../../src/contexts/financial-tracking/domain/value-objects/category-icon.js";
@@ -12,6 +11,7 @@ import { TagName } from "../../../../../../src/contexts/financial-tracking/domai
 import { DrizzleCategoryRepository } from "../../../../../../src/contexts/financial-tracking/infrastructure/persistence/drizzle-category.repository.js";
 import { categories } from "../../../../../../src/contexts/financial-tracking/infrastructure/persistence/schema.js";
 import { db } from "../../../../../../src/platform/db/connection.js";
+import { createTestFamily, deleteTestFamilies } from "../../../../test-families.js";
 
 const hasDatabase = Boolean(process.env.DATABASE_URL);
 const skip = hasDatabase ? false : "requiere DATABASE_URL";
@@ -24,11 +24,12 @@ after(async () => {
   for (const id of createdCategoryIds) {
     await db.delete(categories).where(eq(categories.id, id));
   }
+  await deleteTestFamilies();
 });
 
 describe("Persistencia Drizzle de categorías (integración)", () => {
   test("guarda una categoría con tags y la recupera con sus tags", { skip }, async () => {
-    const familyId = FamilyId.generate();
+    const familyId = await createTestFamily();
     const category = Category.create(
       familyId,
       FinancialItemType.Expense,
@@ -56,7 +57,7 @@ describe("Persistencia Drizzle de categorías (integración)", () => {
 
   test("actualiza y quita el color de una categoría existente", { skip }, async () => {
     const category = Category.create(
-      FamilyId.generate(),
+      await createTestFamily(),
       FinancialItemType.Expense,
       CategoryName.of("Color integración"),
     );
@@ -75,7 +76,7 @@ describe("Persistencia Drizzle de categorías (integración)", () => {
 
   test("actualiza el ícono de una categoría existente", { skip }, async () => {
     const category = Category.create(
-      FamilyId.generate(),
+      await createTestFamily(),
       FinancialItemType.Expense,
       CategoryName.of("Compras integración"),
       CategoryIcon.of("shopping_cart"),
@@ -91,7 +92,7 @@ describe("Persistencia Drizzle de categorías (integración)", () => {
   });
 
   test("renombra y deprecia una categoría existente", { skip }, async () => {
-    const familyId = FamilyId.generate();
+    const familyId = await createTestFamily();
     const category = Category.create(
       familyId,
       FinancialItemType.Income,
@@ -111,7 +112,7 @@ describe("Persistencia Drizzle de categorías (integración)", () => {
 
   test("persiste la fecha de archivado y el orden de una categoría", { skip }, async () => {
     const category = Category.create(
-      FamilyId.generate(),
+      await createTestFamily(),
       FinancialItemType.Income,
       CategoryName.of("Orden integración"),
       undefined,
@@ -133,7 +134,7 @@ describe("Persistencia Drizzle de categorías (integración)", () => {
   });
 
   test("elimina una categoría", { skip }, async () => {
-    const familyId = FamilyId.generate();
+    const familyId = await createTestFamily();
     const category = Category.create(
       familyId,
       FinancialItemType.Expense,

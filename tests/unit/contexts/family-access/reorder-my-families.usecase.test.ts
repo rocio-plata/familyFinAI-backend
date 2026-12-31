@@ -25,9 +25,9 @@ describe("ReorderMyFamiliesUseCase", () => {
     familyA = Family.create(FamilyName.of("Familia A"), userId);
     familyB = Family.create(FamilyName.of("Familia B"), userId);
     familyC = Family.create(FamilyName.of("Familia C"), userId);
-    await familyRepository.save(familyA);
-    await familyRepository.save(familyB);
-    await familyRepository.save(familyC);
+    await familyRepository.add(familyA);
+    await familyRepository.add(familyB);
+    await familyRepository.add(familyC);
   });
 
   test("asigna displayOrder según la posición del array recibido", async () => {

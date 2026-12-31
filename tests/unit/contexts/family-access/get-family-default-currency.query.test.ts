@@ -15,7 +15,7 @@ describe("GetFamilyDefaultCurrencyQuery", () => {
     const ownerId = UserId.generate();
     const family = Family.create(FamilyName.of("Familia Pérez"), ownerId);
     family.changeDefaultCurrency(Currency.of("USD"), ownerId);
-    await repository.save(family);
+    await repository.add(family);
 
     const query = new GetFamilyDefaultCurrencyQuery(repository);
 

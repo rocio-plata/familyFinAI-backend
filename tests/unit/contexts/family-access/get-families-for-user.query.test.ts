@@ -27,7 +27,7 @@ describe("GetFamiliesForUserQuery", () => {
 
   test("devuelve las familias donde el usuario es miembro, con su rol", async () => {
     const family = Family.create(FamilyName.of("Familia Pérez"), userId);
-    await familyRepository.save(family);
+    await familyRepository.add(family);
 
     const families = await query.execute({ userId });
 
@@ -42,8 +42,8 @@ describe("GetFamiliesForUserQuery", () => {
     const familyB = Family.create(FamilyName.of("Familia B"), userId);
     familyA.setMemberDisplayOrder(userId, 1);
     familyB.setMemberDisplayOrder(userId, 0);
-    await familyRepository.save(familyA);
-    await familyRepository.save(familyB);
+    await familyRepository.add(familyA);
+    await familyRepository.add(familyB);
 
     const families = await query.execute({ userId });
 
@@ -64,9 +64,9 @@ describe("GetFamiliesForUserQuery", () => {
 
     const withoutOrderNewer = Family.create(FamilyName.of("Sin orden, más nueva"), userId);
 
-    await familyRepository.save(withOrder);
-    await familyRepository.save(withoutOrderOlder);
-    await familyRepository.save(withoutOrderNewer);
+    await familyRepository.add(withOrder);
+    await familyRepository.add(withoutOrderOlder);
+    await familyRepository.add(withoutOrderNewer);
 
     const families = await query.execute({ userId });
 

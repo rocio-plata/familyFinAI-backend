@@ -35,7 +35,7 @@ describe("GET /families/:familyId/me/default-payment-method", () => {
     preferenceRepository = new InMemoryUserPaymentMethodPreferenceRepository();
     const family = Family.create(FamilyName.of("Familia Pérez"), ownerId);
     family.pullDomainEvents();
-    await familyRepository.save(family);
+    await familyRepository.add(family);
     familyId = family.id;
     ownerAuthorization = `Bearer ${await jwtService.sign(ownerId)}`;
 

@@ -35,7 +35,7 @@ describe("PUT /families/:familyId/categories/order", () => {
     const family = Family.create(FamilyName.of("Familia Pérez"), ownerId);
     family.addMemberFromInvitationData(memberId, Role.member());
     family.pullDomainEvents();
-    await familyRepository.save(family);
+    await familyRepository.add(family);
 
     const categories = ["A", "B", "C"].map((name, index) =>
       Category.create(

@@ -35,7 +35,7 @@ describe("PATCH /families/:familyId/settings/currency", () => {
   test("cambia la moneda por defecto cuando quien ejecuta es Owner", async () => {
     const ownerId = UserId.generate();
     const family = Family.create(FamilyName.of("Familia Pérez"), ownerId);
-    await familyRepository.save(family);
+    await familyRepository.add(family);
     const token = await jwtService.sign(ownerId);
 
     const response = await app.inject({
@@ -54,7 +54,7 @@ describe("PATCH /families/:familyId/settings/currency", () => {
   test("rechaza sin token de autenticación", async () => {
     const ownerId = UserId.generate();
     const family = Family.create(FamilyName.of("Familia Pérez"), ownerId);
-    await familyRepository.save(family);
+    await familyRepository.add(family);
 
     const response = await app.inject({
       method: "PATCH",
@@ -70,7 +70,7 @@ describe("PATCH /families/:familyId/settings/currency", () => {
     const memberId = UserId.generate();
     const family = Family.create(FamilyName.of("Familia Pérez"), ownerId);
     family.addMemberFromInvitationData(memberId, Role.member());
-    await familyRepository.save(family);
+    await familyRepository.add(family);
     const token = await jwtService.sign(memberId);
 
     const response = await app.inject({
@@ -86,7 +86,7 @@ describe("PATCH /families/:familyId/settings/currency", () => {
   test("rechaza con 403 si quien ejecuta no pertenece a la familia", async () => {
     const ownerId = UserId.generate();
     const family = Family.create(FamilyName.of("Familia Pérez"), ownerId);
-    await familyRepository.save(family);
+    await familyRepository.add(family);
     const outsiderId = UserId.generate();
     const token = await jwtService.sign(outsiderId);
 
@@ -103,7 +103,7 @@ describe("PATCH /families/:familyId/settings/currency", () => {
   test("devuelve 400 si la moneda no está soportada", async () => {
     const ownerId = UserId.generate();
     const family = Family.create(FamilyName.of("Familia Pérez"), ownerId);
-    await familyRepository.save(family);
+    await familyRepository.add(family);
     const token = await jwtService.sign(ownerId);
 
     const response = await app.inject({
@@ -119,7 +119,7 @@ describe("PATCH /families/:familyId/settings/currency", () => {
   test("rechaza un body sin newCurrency", async () => {
     const ownerId = UserId.generate();
     const family = Family.create(FamilyName.of("Familia Pérez"), ownerId);
-    await familyRepository.save(family);
+    await familyRepository.add(family);
     const token = await jwtService.sign(ownerId);
 
     const response = await app.inject({
@@ -149,7 +149,7 @@ describe("PATCH /families/:familyId/settings/currency", () => {
   test("devuelve 409 y las razones cuando la moneda está bloqueada", async () => {
     const ownerId = UserId.generate();
     const family = Family.create(FamilyName.of("Familia Pérez"), ownerId);
-    await familyRepository.save(family);
+    await familyRepository.add(family);
     financialActivity.setItemsExist(true);
     financialActivity.setActiveBudgetsExist(true);
     const token = await jwtService.sign(ownerId);
@@ -173,7 +173,7 @@ describe("PATCH /families/:familyId/settings/currency", () => {
     const memberId = UserId.generate();
     const family = Family.create(FamilyName.of("Familia Pérez"), ownerId);
     family.addMemberFromInvitationData(memberId, Role.member());
-    await familyRepository.save(family);
+    await familyRepository.add(family);
     financialActivity.setItemsExist(true);
     const token = await jwtService.sign(memberId);
 

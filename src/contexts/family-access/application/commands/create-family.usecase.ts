@@ -21,7 +21,7 @@ class CreateFamilyUseCase {
     const name = FamilyName.of(command.name);
     const family = Family.create(name, command.createdBy);
 
-    await this.familyRepository.save(family);
+    await this.familyRepository.add(family);
 
     for (const event of family.pullDomainEvents()) {
       await this.eventBus.publish(event);

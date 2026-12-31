@@ -43,7 +43,7 @@ describe("POST /invitations/:invitationId/accept", () => {
       EmailAddress.of("invitada@example.com"),
       Role.member(),
     );
-    await familyRepository.save(family);
+    await familyRepository.add(family);
     await invitationRepository.save(invitation);
     const token = await jwtService.sign(acceptingUserId);
 

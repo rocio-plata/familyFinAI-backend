@@ -26,6 +26,7 @@ function serializeTransferLink(link: TransferLinkDTO) {
     id: link.transferId.toString(),
     direction: link.direction,
     counterpartFamilyName: link.counterpartFamilyName,
+    counterpartFamilyDeleted: link.counterpartFamilyDeleted,
     counterpartFamilyId: link.counterpartFamilyId?.toString() ?? null,
     linked: link.linked,
     canManage: link.canManage,

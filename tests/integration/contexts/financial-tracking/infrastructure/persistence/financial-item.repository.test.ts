@@ -2,7 +2,6 @@
 import assert from "node:assert/strict";
 import { after, describe, test } from "node:test";
 import { eq } from "drizzle-orm";
-import { FamilyId } from "../../../../../../src/contexts/family-access/domain/value-objects/family-id.js";
 import { UserId } from "../../../../../../src/contexts/family-access/domain/value-objects/user-id.js";
 import { Category } from "../../../../../../src/contexts/financial-tracking/domain/entities/category.js";
 import { FinancialItem } from "../../../../../../src/contexts/financial-tracking/domain/entities/financial-item.js";
@@ -24,6 +23,7 @@ import {
 import { db } from "../../../../../../src/platform/db/connection.js";
 import { Currency } from "../../../../../../src/shared-kernel/domain/currency.js";
 import { Money } from "../../../../../../src/shared-kernel/domain/money.js";
+import { createTestFamily, deleteTestFamilies } from "../../../../test-families.js";
 
 const hasDatabase = Boolean(process.env.DATABASE_URL);
 const skip = hasDatabase ? false : "requiere DATABASE_URL";
@@ -44,11 +44,12 @@ after(async () => {
   for (const id of createdPaymentMethodIds) {
     await db.delete(paymentMethods).where(eq(paymentMethods.id, id));
   }
+  await deleteTestFamilies();
 });
 
 describe("Persistencia Drizzle de movimientos financieros (integración)", () => {
   test("guarda, busca, actualiza y elimina un movimiento", { skip }, async () => {
-    const familyId = FamilyId.generate();
+    const familyId = await createTestFamily();
     const recordedBy = UserId.generate();
     const category = Category.create(
       familyId,
@@ -95,7 +96,7 @@ describe("Persistencia Drizzle de movimientos financieros (integración)", () =>
   });
 
   test("guarda de nuevo una categoría cuyo tag ya tiene movimientos", { skip }, async () => {
-    const familyId = FamilyId.generate();
+    const familyId = await createTestFamily();
     const category = Category.create(
       familyId,
       FinancialItemType.Expense,

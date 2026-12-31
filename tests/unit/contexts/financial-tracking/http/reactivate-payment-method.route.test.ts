@@ -29,7 +29,7 @@ describe("POST /families/:familyId/payment-methods/:paymentMethodId/reactivate",
     const paymentMethodRepository = new InMemoryPaymentMethodRepository();
     const family = Family.create(FamilyName.of("Familia Pérez"), ownerId);
     family.pullDomainEvents();
-    await familyRepository.save(family);
+    await familyRepository.add(family);
 
     const paymentMethod = PaymentMethod.create(family.id, PaymentMethodName.of("Efectivo"));
     paymentMethod.deprecate();

@@ -9,13 +9,16 @@ import {
   uuid,
   varchar,
 } from "drizzle-orm/pg-core";
+import { families } from "../../../family-access/infrastructure/persistence/schema.js";
 
 // Un presupuesto por familia, categoría de gasto y mes (YYYY-MM).
 export const budgets = pgTable(
   "budgets",
   {
     id: uuid("id").primaryKey(),
-    familyId: uuid("family_id").notNull(),
+    familyId: uuid("family_id")
+      .notNull()
+      .references(() => families.id),
     categoryId: uuid("category_id").notNull(),
     period: varchar("period", { length: 7 }).notNull(),
     amountMinor: bigint("amount_minor", { mode: "number" }).notNull(),
@@ -37,7 +40,9 @@ export const budgetConfigurations = pgTable(
   "budget_configurations",
   {
     id: uuid("id").primaryKey(),
-    familyId: uuid("family_id").notNull(),
+    familyId: uuid("family_id")
+      .notNull()
+      .references(() => families.id),
     categoryId: uuid("category_id").notNull(),
     defaultAmountMinor: bigint("default_amount_minor", { mode: "number" }).notNull(),
     defaultCurrency: varchar("default_currency", { length: 3 }).notNull(),
@@ -57,7 +62,9 @@ export const budgetPeriodStatuses = pgTable(
   "budget_period_statuses",
   {
     id: uuid("id").primaryKey(),
-    familyId: uuid("family_id").notNull(),
+    familyId: uuid("family_id")
+      .notNull()
+      .references(() => families.id),
     categoryId: uuid("category_id").notNull(),
     period: varchar("period", { length: 7 }).notNull(),
     limitAmountMinor: bigint("limit_amount_minor", { mode: "number" }).notNull(),

@@ -2,7 +2,6 @@
 import assert from "node:assert/strict";
 import { after, describe, test } from "node:test";
 import { eq, inArray } from "drizzle-orm";
-import { FamilyId } from "../../../../../../src/contexts/family-access/domain/value-objects/family-id.js";
 import { UserId } from "../../../../../../src/contexts/family-access/domain/value-objects/user-id.js";
 import { Category } from "../../../../../../src/contexts/financial-tracking/domain/entities/category.js";
 import { FinancialItem } from "../../../../../../src/contexts/financial-tracking/domain/entities/financial-item.js";
@@ -30,6 +29,7 @@ import { db } from "../../../../../../src/platform/db/connection.js";
 import { DrizzleUnitOfWork } from "../../../../../../src/platform/db/unit-of-work.js";
 import { Currency } from "../../../../../../src/shared-kernel/domain/currency.js";
 import { Money } from "../../../../../../src/shared-kernel/domain/money.js";
+import { createTestFamily, deleteTestFamilies } from "../../../../test-families.js";
 
 const hasDatabase = Boolean(process.env.DATABASE_URL);
 const skip = hasDatabase ? false : "requiere DATABASE_URL";
@@ -47,10 +47,11 @@ after(async () => {
   await db.delete(transfers).where(inArray(transfers.sourceFamilyId, createdFamilyIds));
   await db.delete(categories).where(inArray(categories.familyId, createdFamilyIds));
   await db.delete(paymentMethods).where(inArray(paymentMethods.familyId, createdFamilyIds));
+  await deleteTestFamilies();
 });
 
 async function buildSide(type: FinancialItemType) {
-  const familyId = FamilyId.generate();
+  const familyId = await createTestFamily();
   createdFamilyIds.push(familyId.toString());
   const category = Category.create(familyId, type, CategoryName.of("Transferencias"));
   const paymentMethod = PaymentMethod.create(familyId, PaymentMethodName.of("Transferencia"));
@@ -286,5 +287,24 @@ describe("Persistencia Drizzle de transferencias (integración)", () => {
       .from(financialItems)
       .where(eq(financialItems.id, item.id.toString()));
     assert.equal(row?.transferId, null);
+  });
+
+  test("guarda el nombre de la familia eliminada y encuentra las de una familia", {
+    skip,
+  }, async () => {
+    const { source, destination, transfer } = await buildTransfer();
+    await transferRepository.add(transfer);
+
+    transfer.markFamilyDeleted("Vacaciones", new Date());
+    await transferRepository.save(transfer);
+
+    for (const side of [source, destination]) {
+      const found = await unitOfWork.run((tx) =>
+        transferRepository.findByFamilyIdForUpdate(side.familyId, tx),
+      );
+      assert.equal(found.length, 1);
+      assert.equal(found[0]?.deletedFamilyName, "Vacaciones");
+      assert.ok(found[0]?.separatedAt);
+    }
   });
 });

@@ -31,7 +31,7 @@ describe("RevokeInvitationUseCase", () => {
     ownerId = UserId.generate();
     family = Family.create(FamilyName.of("Familia Pérez"), ownerId);
     family.pullDomainEvents();
-    await familyRepository.save(family);
+    await familyRepository.add(family);
   });
 
   test("revoca una invitación pendiente cuando quien ejecuta tiene permisos", async () => {
@@ -58,7 +58,7 @@ describe("RevokeInvitationUseCase", () => {
   test("rechaza si quien revoca no tiene permisos suficientes", async () => {
     const nonOwnerId = UserId.generate();
     family.addMemberFromInvitationData(nonOwnerId, Role.member());
-    await familyRepository.save(family);
+    await familyRepository.add(family);
     const invitation = createPendingInvitation(
       family,
       EmailAddress.of("nuevo@ejemplo.com"),

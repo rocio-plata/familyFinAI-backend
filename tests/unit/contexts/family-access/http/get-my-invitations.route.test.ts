@@ -33,7 +33,7 @@ describe("GET /me/invitations", () => {
       Role.member(),
       ownerId,
     );
-    await familyRepository.save(family);
+    await familyRepository.add(family);
     await invitationRepository.save(invitation);
 
     authorization = `Bearer ${await jwtService.sign(userId)}`;

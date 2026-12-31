@@ -43,7 +43,7 @@ describe("PATCH /families/:familyId/items/:itemId/category", () => {
     const family = Family.create(FamilyName.of("Familia Pérez"), ownerId);
     family.addMemberFromInvitationData(memberId, Role.member());
     family.pullDomainEvents();
-    await familyRepository.save(family);
+    await familyRepository.add(family);
 
     const originCategory = Category.create(
       family.id,

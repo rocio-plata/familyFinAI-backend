@@ -52,7 +52,7 @@ describe("CreateInvitationResponseNotificationHandler", () => {
   test("no notifica a otros Propietarios de la familia", async () => {
     const otherOwner = UserId.generate();
     s.family.addMemberFromInvitationData(otherOwner, Role.owner());
-    await s.familyRepository.save(s.family);
+    await s.familyRepository.add(s.family);
     const invitation = await s.invite();
 
     await handler.handleDeclined(new InvitationDeclined(invitation.id, s.family.id, s.recipientId));
